@@ -81,6 +81,16 @@ const MIGRATIONS: string[] = [
     used_at INTEGER NOT NULL
   );
   `,
+  `
+  -- What an imported server had at the last import. Importing again compares
+  -- against this to tell which side changed something since.
+  CREATE TABLE import_base (
+    kind TEXT NOT NULL,
+    id TEXT NOT NULL,
+    value TEXT NOT NULL,
+    PRIMARY KEY (kind, id)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export class Db {
