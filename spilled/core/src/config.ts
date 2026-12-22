@@ -15,6 +15,8 @@ export type CoreOptions = {
   verifier?: { login: string; password: string } | undefined;
   /** Links saved titles to the sites that have them. The media package provides it. */
   relink?: Relink | undefined;
+  /** Health address of the infrared receiver service. */
+  receiver?: { url: string; port: number } | undefined;
 };
 
 type Env = Record<string, string | undefined>;
@@ -24,7 +26,9 @@ export function optionsFromEnv(env: Env = process.env): CoreOptions {
   if (env.SPILLED_NODE_NAME) settings.name = env.SPILLED_NODE_NAME;
   if (env.SPILLED_PUBLIC_URL) settings.publicUrl = env.SPILLED_PUBLIC_URL;
   if (env.SPILLED_NETWORK_NAME) settings.network = env.SPILLED_NETWORK_NAME;
+  const port = Number(env.SPILLED_REMOTE_RECEIVER_PORT) || 8765;
   return {
+    receiver: { url: env.SPILLED_REMOTE_RECEIVER_URL || `http://127.0.0.1:${port}/health`, port },
     dataPath: env.SPILLED_DATA_PATH || "data",
     settings,
     adminPassword: env.SPILLED_PASSWORD || undefined,

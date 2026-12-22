@@ -136,5 +136,6 @@ test("settings from the environment and its files", (t) => {
     settings: { mode: "public", name: "Movie Night" },
     adminPassword: "a=b",
     verifier: undefined,
+    receiver: { url: "http://127.0.0.1:8765/health", port: 8765 },
   });
 });
