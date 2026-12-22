@@ -18,6 +18,8 @@ export type LinkOptions = {
 /** Ten packets, what a server may send before it hears back. */
 const FIRST_WINDOW = 14_600;
 const PIECE = 1460 * 4;
+/** How many times what fits on the way may wait in front of the slowest part. */
+const QUEUE = 3;
 
 type Job = { at: number; run: () => void };
 const jobs: Job[] = [];
@@ -46,6 +48,9 @@ class Pipe {
 	constructor(megabits: number) {
 		this.#perMs = (megabits * 1e6) / 8 / 1000;
 	}
+	carries(ms: number): number {
+		return ms * this.#perMs;
+	}
 	/** When the last byte is through. */
 	send(bytes: number): number {
 		this.#free = Math.max(this.#free, performance.now()) + bytes / this.#perMs;
@@ -55,6 +60,7 @@ class Pipe {
 
 /** One direction of one connection. */
 function carry(from: Socket, to: Socket, pipe: Pipe, rtt: number, openAt: number): void {
+	const most = Math.max(FIRST_WINDOW, pipe.carries(rtt) * QUEUE);
 	const queue: Buffer[] = [];
 	let window = FIRST_WINDOW;
 	let inFlight = 0;
@@ -72,7 +78,7 @@ function carry(from: Socket, to: Socket, pipe: Pipe, rtt: number, openAt: number
 			later(through + rtt / 2, () => to.writable && to.write(piece));
 			later(through + rtt, () => {
 				inFlight -= piece.length;
-				window += piece.length;
+				window = Math.min(most, window + piece.length);
 				pump();
 			});
 		}

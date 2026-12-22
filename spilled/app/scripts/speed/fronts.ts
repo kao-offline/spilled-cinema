@@ -1,4 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
+import { createHash, X509Certificate } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, request } from 'node:http';
 import { createSecureServer, type Http2ServerRequest, type Http2ServerResponse } from 'node:http2';
@@ -25,6 +26,11 @@ function certificate(): { key: string; cert: string } {
 		rmSync(folder, { recursive: true, force: true });
 	}
 }
+
+const fingerprint = (cert: string) =>
+	createHash('sha256')
+		.update(new X509Certificate(cert).publicKey.export({ type: 'spki', format: 'der' }))
+		.digest('base64');
 
 type Handler = (req: Http2ServerRequest, res: Http2ServerResponse) => void;
 async function secure(handler: Handler, tls: object) {
@@ -127,7 +133,8 @@ export async function startNetwork(app: number, link: Omit<LinkOptions, 'targets
 		/** Makes Chrome use this network. Any other address leads nowhere. */
 		chrome: [
 			`--host-resolver-rules=MAP app.test:443 127.0.0.1:${appPort}, MAP image.tmdb.org:443 127.0.0.1:${tmdbPort}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`,
-			'--ignore-certificate-errors',
+			// Trusts this certificate only. Ignoring errors instead would turn off Chrome's cache.
+			`--ignore-certificate-errors-spki-list=${fingerprint(tls.cert)}`,
 			'--disable-quic'
 		],
 		async close() {

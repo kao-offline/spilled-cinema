@@ -23,6 +23,7 @@ const SIZES = {
 	desktop: { device: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }, cpu: 1 }
 };
 const APP = 'https://app.test';
+const PROFILE_COOKIE = 'spilled_profile';
 const SHOW = '/title/files/series/silent-harbour-0';
 
 type Row = { size: string; what: string; value: number; limit?: number; unit: string; runs: number[] };
@@ -79,6 +80,7 @@ async function openPage(context: BrowserContext, cpu: number): Promise<Page> {
 async function home(page: Page): Promise<Seen> {
 	await page.goto(APP, { waitUntil: 'load' });
 	await ready(page);
+	await page.waitForFunction(() => (window as unknown as { seen: Seen }).seen.lcp > 0);
 	await page.waitForTimeout(700);
 	return seen(page);
 }
@@ -178,7 +180,9 @@ async function measure(size: keyof typeof SIZES, app: { origin: string }, chrome
 	const { device, cpu } = SIZES[size];
 	const touch = size === 'phone';
 	const { defaultBrowserType: _, ...options } = device;
-	const browser = await chromium.launch({ channel: 'chrome', args: chrome });
+	// Some Windows programs make Chrome keep a tree for screen readers, which slows every frame.
+	const args = [...chrome, '--disable-renderer-accessibility'];
+	const browser = await chromium.launch({ channel: 'chrome', args });
 	const all: Record<'first' | 'repeat' | 'js' | 'shift' | 'nav' | 'content' | 'cold' | 'play' | 'taps', number[]> = {
 		first: [], repeat: [], js: [], shift: [], nav: [], content: [], cold: [], play: [], taps: []
 	};
@@ -219,6 +223,8 @@ async function measure(size: keyof typeof SIZES, app: { origin: string }, chrome
 			all.taps.push(await tapAround(page));
 			all.shift.push((await seen(page)).shift);
 			await context.close();
+			// Whatever was still on its way must not slow the next visitor down.
+			await new Promise((resolve) => setTimeout(resolve, 2000));
 		}
 	} finally {
 		await browser.close();
@@ -235,7 +241,7 @@ async function measure(size: keyof typeof SIZES, app: { origin: string }, chrome
 	report(size, 'Play to first frame (small test video)', 'ms', all.play, gate(1000));
 }
 
-/** The cookie of a signed-in owner: a returning person has the fullest Home. */
+/** The cookies of a signed-in owner with a profile: a returning person has the fullest Home. */
 async function signIn(context: BrowserContext, origin: string) {
 	const answer = await fetch(`${origin}/api/login`, {
 		method: 'POST',
@@ -243,7 +249,10 @@ async function signIn(context: BrowserContext, origin: string) {
 		body: JSON.stringify({ login: 'owner', password: 'fixture-pass' })
 	});
 	const [name, value] = answer.headers.get('set-cookie')!.split(';')[0]!.split('=');
-	await context.addCookies([{ name: name!, value: value!, url: APP }]);
+	await context.addCookies([
+		{ name: name!, value: value!, url: APP },
+		{ name: PROFILE_COOKIE, value: 'profile-owner', url: APP }
+	]);
 }
 
 /** Without the network: what the server itself adds. */
