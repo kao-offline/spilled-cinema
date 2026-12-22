@@ -19,7 +19,7 @@
     "test:browser": "playwright test",
     "speed": "node scripts/speed/index.ts",
     "fixtures:media": "node scripts/make-media.ts",
-		"lab:media": "node scripts/lab-media.ts"
+    "lab:media": "node scripts/lab-media.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
