@@ -124,6 +124,10 @@ test('a server without sources says so and keeps what was saved', async ({ page,
 });
 
 test('the glass lab is not in this build', async ({ page }) => {
+	let loads = 0;
+	page.on('request', (r) => r.isNavigationRequest() && loads++);
 	await page.goto('/lab/glass');
 	await expect(page.getByText('Not found')).toBeVisible();
+	// After an error the app looks for a newer version. If it doesn't know its own, it reloads for ever.
+	expect(loads).toBe(1);
 });
