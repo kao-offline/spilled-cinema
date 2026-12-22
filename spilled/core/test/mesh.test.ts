@@ -89,7 +89,7 @@ test("a visitor of a private hub browses through a public server", async (t) => 
   assert.deepEqual([session.account, session.guest, session.mode, session.network, session.setup], [null, true, "public", "open-house", false]);
   const search = await visitor.raw("GET", "/api/search?q=up%20there", undefined, { "accept-encoding": "br" });
   assert.equal(search.headers.get("content-encoding"), "br");
-  assert.equal(search.headers.get("cache-control"), "private, max-age=60");
+  assert.equal(search.headers.get("cache-control"), "private, max-age=60, no-transform");
   assert.deepEqual(JSON.parse(brotliDecompressSync(Buffer.from(await search.arrayBuffer())).toString()), { from: "Open House", q: "up there", viewer: null });
   const part = await visitor.get("/api/stream?url=x", { range: "bytes=1-3" });
   assert.deepEqual([part.status, part.body, part.headers.get("content-range")], [206, "bcd", "bytes 1-3/6"]);
@@ -372,7 +372,7 @@ test("what another server sends can't act as this site", async (t) => {
   assert.deepEqual(names, ["cache-control", "content-security-policy", "content-type", "vary", "x-content-type-options"]);
   assert.equal(answer.headers.get("content-type"), "application/octet-stream");
   assert.match(answer.headers.get("content-security-policy")!, /^sandbox; default-src 'none'/);
-  assert.equal(answer.headers.get("cache-control"), "private, max-age=86400");
+  assert.equal(answer.headers.get("cache-control"), "private, max-age=86400, no-transform");
   assert.deepEqual([...visitor.cookies.keys()], ["other"]);
   for (const secret of ["cookie", "authorization", "x-forwarded-for", "referer"]) assert.equal(received[0]![secret], undefined, secret);
 

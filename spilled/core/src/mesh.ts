@@ -127,7 +127,10 @@ export function cleanHeaders(from: Record<string, string | string[] | undefined>
   headers.set("x-content-type-options", "nosniff");
   const cache = one("cache-control") ?? "";
   const age = /(?:^|[\s,])max-age=(\d{1,9})/.exec(cache)?.[1];
-  headers.set("cache-control", /no-store/.test(cache) ? "no-store" : age ? `private, max-age=${Math.min(Number(age), 86400)}` : "private, no-cache");
+  const caching = /no-store/.test(cache) ? "no-store" : age ? `private, max-age=${Math.min(Number(age), 86400)}` : "private, no-cache";
+  // `no-transform`: compressing it here would mean holding all of it in memory,
+  // and it may never end. The other server compresses its answers itself.
+  headers.set("cache-control", `${caching}, no-transform`);
   // Signing in changes the cookie, and with it what the browser may reuse.
   headers.set("vary", "cookie, accept-encoding");
   return headers;
