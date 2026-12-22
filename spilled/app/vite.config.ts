@@ -2,7 +2,9 @@ import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+	// The glass lab is for development. `SPILLED_LAB=1` puts it into a build, to measure it.
+	define: { __LAB__: JSON.stringify(command === 'serve' || process.env.SPILLED_LAB === '1') },
 	plugins: [
 		sveltekit({
 			adapter: adapter({ precompress: true }),
@@ -26,4 +28,4 @@ export default defineConfig({
 		server: { deps: { inline: [/svelte/] } }
 	},
 	resolve: process.env.VITEST ? { conditions: ['browser'] } : undefined
-});
+}));

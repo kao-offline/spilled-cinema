@@ -8,6 +8,6 @@
 		"noEmit": true,
 		"types": ["$app/types", "node"]
 	},
-	"include": ["src", "tests", "server", "fixtures", "scripts", "*.ts"],
+	"include": ["src", "tests", "server", "fixtures", "scripts", "lab", "*.ts"],
 	"exclude": ["src/service-worker", "node_modules", "build"]
 }

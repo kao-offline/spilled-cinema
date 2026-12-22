@@ -8,3 +8,6 @@ speed-report.json
 
 # The repo root ignores every downloads/ folder; this one is a screen.
 !src/routes/**/downloads/
+
+# Downloaded by scripts/lab-media.ts.
+lab/media/

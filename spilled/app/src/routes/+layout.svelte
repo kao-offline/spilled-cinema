@@ -11,6 +11,7 @@
 	let { data, children } = $props();
 	const session = $derived(data.session.data);
 	const watching = $derived(/^\/(watch|file|device)\//.test(page.url.pathname));
+	const bare = $derived(watching || page.url.pathname.startsWith('/lab/'));
 
 	onMount(() => {
 		markHydrated();
@@ -66,7 +67,7 @@
 	});
 </script>
 
-{#if !watching}
+{#if !bare}
 	<header>
 		<nav aria-label="Main">
 			<a href="/">Home</a>

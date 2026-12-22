@@ -122,3 +122,8 @@ test('a server without sources says so and keeps what was saved', async ({ page,
 	await expect(page.getByText(/None of this server's sources has this title/)).toBeVisible();
 	await expect(page.getByRole('link', { name: /^(Play|Resume)/ })).toHaveCount(0);
 });
+
+test('the glass lab is not in this build', async ({ page }) => {
+	await page.goto('/lab/glass');
+	await expect(page.getByText('Not found')).toBeVisible();
+});
