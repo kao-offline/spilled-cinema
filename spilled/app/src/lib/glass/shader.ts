@@ -31,10 +31,14 @@ float outside(vec2 p, vec2 middle, float r, out vec2 away) {
 	away = sign(p) * (q.x > 0.0 && q.y > 0.0 ? normalize(past) : q.x > q.y ? vec2(1, 0) : vec2(0, 1));
 	return length(past) + min(max(q.x, q.y), 0.0) - r;
 }
-vec4 at(vec2 p) {
-	vec2 place = (p - box.xy) / box.zw;
+// How much of this spot the picture covers, with edges as soft as the frost makes them.
+float covers(vec2 p, float grown) {
 	vec2 unused;
 	float edge = outside(p - box.xy - box.zw / 2.0, box.zw / 2.0, mediaRadius, unused);
+	return clamp(0.5 + grown - edge / max(1.0 / pixels, frost * 2.0), 0.0, 1.0);
+}
+vec4 at(vec2 p) {
+	vec2 place = (p - box.xy) / box.zw;
 	float dark = shade[0].y;
 	for (int n = 1; n < ${MAX_STOPS}; n++) {
 		dark = mix(dark, shade[n].y, clamp((place.y - shade[n - 1].x) / max(shade[n].x - shade[n - 1].x, 0.0001), 0.0, 1.0));
@@ -42,7 +46,7 @@ vec4 at(vec2 p) {
 	// Smaller copies of the picture stand in for blurring it.
 	float texels = float(textureSize(picture, 0).x) * part.z / box.z;
 	vec3 seen = textureLod(picture, part.xy + place * part.zw, log2(max(1.0, frost * texels * 1.5))).rgb;
-	return vec4(mix(seen, vec3(0.027, 0.031, 0.047), dark), clamp(0.5 - edge * pixels, 0.0, 1.0));
+	return vec4(mix(seen, vec3(0.027, 0.031, 0.047), dark), covers(p, 0.0));
 }
 void main() {
 	vec2 p = vec2(gl_FragCoord.x, top - gl_FragCoord.y) / pixels;
@@ -51,7 +55,7 @@ void main() {
 	if (depth >= 1.0) discard;
 	// First the page behind each picture, for where the rim looks past its edge.
 	if (pass == 0) {
-		float shown = at(p).a;
+		float shown = covers(p, 1.0);
 		color = vec4(vec3(0.027, 0.031, 0.047) * brightness * shown, shown);
 		return;
 	}
@@ -106,7 +110,9 @@ class Renderer {
 	readonly pieces = new Set<Piece>();
 	private canvas = OFFSCREEN ? new OffscreenCanvas(1, 1) : document.createElement('canvas');
 	private gl: WebGL2RenderingContext;
-	private uniforms: Record<Uniform, WebGLUniformLocation | null>;
+	readonly ready: Promise<void>;
+	private program: WebGLProgram;
+	private uniforms = {} as Record<Uniform, WebGLUniformLocation | null>;
 	private textures = new WeakMap<Element, Texture>();
 	private quietSince = 0;
 
@@ -117,7 +123,7 @@ class Renderer {
 		}) as WebGL2RenderingContext | null;
 		if (!gl) throw new Error('No WebGL 2');
 		this.gl = gl;
-		const program = gl.createProgram();
+		const program = (this.program = gl.createProgram());
 		for (const [kind, source] of [
 			[gl.VERTEX_SHADER, VERTEX],
 			[gl.FRAGMENT_SHADER, FRAGMENT]
@@ -128,6 +134,20 @@ class Renderer {
 			gl.attachShader(program, shader);
 		}
 		gl.linkProgram(program);
+		this.ready = this.prepare();
+		addEventListener('scroll', this.wake, { capture: true, passive: true });
+		addEventListener('resize', this.wake);
+		document.addEventListener('play', this.wake, true);
+		document.addEventListener('load', this.wake, true);
+	}
+
+	/** Asking too early stops the page until the graphics driver is done, up to a second. */
+	private async prepare() {
+		const { gl, program } = this;
+		const { COMPLETION_STATUS_KHR: done } = gl.getExtension('KHR_parallel_shader_compile') ?? {};
+		while (done && !gl.getProgramParameter(program, done) && !gl.isContextLost()) {
+			await new Promise((next) => setTimeout(next, 30));
+		}
 		if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
 			throw new Error(gl.getProgramInfoLog(program) ?? 'The glass shader did not link');
 		}
@@ -135,11 +155,7 @@ class Renderer {
 		gl.enable(gl.BLEND);
 		this.uniforms = Object.fromEntries(
 			UNIFORMS.map((name) => [name, gl.getUniformLocation(program, name)])
-		) as Record<Uniform, WebGLUniformLocation | null>;
-		addEventListener('scroll', this.wake, { capture: true, passive: true });
-		addEventListener('resize', this.wake);
-		document.addEventListener('play', this.wake, true);
-		document.addEventListener('load', this.wake, true);
+		) as typeof this.uniforms;
 	}
 
 	destroy() {
@@ -309,6 +325,9 @@ let renderer: Renderer | undefined;
 /** One WebGL context draws every piece: Safari allows few of them. */
 export async function shaderLens(surface: HTMLElement): Promise<Lens> {
 	const shared = (renderer ??= new Renderer());
+	await shared.ready;
+	// The last piece may have gone meanwhile, and the renderer with it.
+	if (renderer !== shared) return shaderLens(surface);
 	const canvas = document.createElement('canvas');
 	canvas.style.cssText = 'position:absolute;top:0;left:0';
 	const piece: Piece = {
