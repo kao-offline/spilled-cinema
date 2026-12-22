@@ -1,0 +1,208 @@
+/** The media service: which address does what. */
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { ArtworkStore } from "./artwork.ts";
+import { Cache } from "./cache.ts";
+import { Catalog, LABELS } from "./catalog.ts";
+import type { MediaOptions } from "./config.ts";
+import { sendCaptions, sendVideo } from "./files.ts";
+import { errorResponse, HttpError, json, notAvailable, readJson } from "./http.ts";
+import { Images } from "./images.ts";
+import { Library, type Root } from "./library.ts";
+import { Outbound } from "./outbound.ts";
+import { fold } from "./text.ts";
+import { Tmdb } from "./tmdb.ts";
+import type { Kind, RequestContext, Service } from "./types.ts";
+
+export type Media = Service & {
+  /** Reads the folders again, after a file was added. */
+  refresh(): Promise<void>;
+};
+
+const EXACT = new Set([
+  "/api/stream",
+  "/api/subtitles",
+  "/api/image",
+  "/api/providers",
+  "/api/search",
+  "/api/discover",
+  "/api/library",
+  "/health/ready",
+]);
+const UNDER = ["/api/tmdb/", "/api/person/", "/api/artwork/", "/api/titles/", "/media/"];
+const isMine = (path: string) =>
+  EXACT.has(path) || UNDER.some((p) => path.startsWith(p)) || /^\/api\/(feeds|downloads)(\/|$)/.test(path);
+
+export function createMedia(options: MediaOptions): Media {
+  mkdirSync(options.dataPath, { recursive: true });
+  const cache = new Cache(join(options.dataPath, "media-cache.db"), options.cacheBytes);
+  const outbound = new Outbound(options.outbound);
+  const fetch = options.fetch ?? outbound.fetch.bind(outbound);
+  const tmdb = new Tmdb(cache, fetch, options.tmdb ?? {});
+  const images = new Images(cache, fetch, options.imageHosts);
+  const roots: Root[] = [];
+  if (options.mediaRoot) roots.push({ namespace: "", path: options.mediaRoot });
+  if (options.vaultPath) roots.push({ namespace: "vault", path: options.vaultPath });
+  const library = new Library(roots, options.indexIntervalMs, () => void catalog.warm().catch(console.error));
+  const catalog = new Catalog(() => library.current, tmdb, new ArtworkStore(options.dataPath));
+
+  const snapshot = () => {
+    if (!library.current) throw new HttpError(503, "The library is indexing.");
+    return library.current;
+  };
+
+  function sendFile(request: Request, [id = "", part, ...rest]: string[], track: string | null) {
+    const video = snapshot().byId.get(id);
+    if (!video) throw new HttpError(404, "That file is not in the library.");
+    if (part === undefined) return sendVideo(video.path, request);
+    if (part !== "captions" || rest.length) throw new HttpError(404, "Not found.");
+    const captions = track === null ? video.captions[0] : video.captions.find((c) => c.track === track);
+    if (!captions) throw new HttpError(404, "This video has no such subtitles.");
+    return sendCaptions(captions.path);
+  }
+
+  async function api(request: Request, ctx: RequestContext, url: URL, [name, ...rest]: string[]): Promise<Response> {
+    const { signal } = request;
+    const query = url.searchParams;
+    // Only people with an account here learn what is in your files, unless the owner shares them.
+    const mine = ctx.viewer !== null || (options.guestsSeeLibrary?.() ?? false);
+    const isGet = request.method === "GET" || request.method === "HEAD";
+    const shape = (parts: number) => {
+      if (rest.length !== parts) throw new HttpError(404, "Not found.");
+    };
+    if (name === "stream" || name === "subtitles") throw notAvailable("This server only plays its own files.");
+    if (name === "downloads") {
+      if (isGet && !rest.length) return json({ ffmpeg: false, jobs: [] });
+      throw notAvailable("Downloading to the server isn't available.");
+    }
+    if (!isGet && !(name === "artwork" && request.method === "PUT")) throw new HttpError(405, "That is not possible here.");
+
+    switch (name) {
+      case "image":
+        return images.send(query.get("url"), signal);
+
+      case "providers":
+        return json(
+          [
+            ...(roots.length && mine ? [{ id: "library", label: LABELS.library, playable: true }] : []),
+            ...(tmdb.enabled ? [{ id: "tmdb", label: LABELS.tmdb, playable: false }] : []),
+          ],
+          { maxAge: 60 },
+        );
+
+      case "library":
+        return json(snapshot().videos.map((v) => ({ id: v.id, title: v.title, captions: v.captions.length > 0 })));
+
+      case "search": {
+        const q = query.get("q")?.trim() ?? "";
+        if ([...q].length < 2 || q.length > 120 || !fold(q)) throw new HttpError(400, "Type at least two characters.");
+        const { results, complete } = await catalog.search(q, mine, query.get("provider"), signal);
+        return json(results, { maxAge: complete ? 60 : 0 });
+      }
+
+      case "discover": {
+        const found = await catalog.discover(mine, signal);
+        return json(found, { maxAge: found.rails.length ? 60 : 0 });
+      }
+
+      case "tmdb": {
+        shape(3);
+        const [kind, id, action] = rest;
+        if (action !== "match") throw new HttpError(404, "Not found.");
+        return json(await catalog.match(kindOf(kind), idOf(id), mine, signal), { maxAge: 60 });
+      }
+
+      case "person":
+        shape(1);
+        return json(await catalog.person(idOf(rest[0]), signal), { maxAge: 3600 });
+
+      case "feeds": {
+        if (!rest.length) {
+          const items = mine ? catalog.recent(1).items : [];
+          const rows = items.length ? [{ id: "library-recent", title: "Recently added", wide: false, items }] : [];
+          return json(rows, { maxAge: 60 });
+        }
+        if (!mine || rest.join("/") !== "library/recent") throw notAvailable("There is no such list on this server.");
+        return json(catalog.recent(Math.max(1, Math.trunc(Number(query.get("page"))) || 1)), { maxAge: 60 });
+      }
+
+      case "artwork": {
+        shape(3);
+        const ref = catalog.resolve(rest[0]!, rest[1]!, rest[2]!, mine);
+        if (isGet) return json(await catalog.artwork(ref, signal), { maxAge: 3600 });
+        if (!ctx.viewer) throw new HttpError(401, "Sign in to change artwork.");
+        await catalog.chooseArtwork(ref, await readJson(request));
+        return new Response(null, { status: 204 });
+      }
+
+      case "titles": {
+        const [provider = "", kind = "", slug = "", code = "", action] = rest;
+        const ref = catalog.resolve(provider, kind, slug, mine);
+        if (rest.length === 3) return json(await catalog.title(ref, mine, signal), { maxAge: 0 });
+        if (rest.length === 4 && code === "languages") {
+          return json({ episodes: catalog.languages(ref, Number(query.get("season")), mine) }, { maxAge: 60 });
+        }
+        shape(5);
+        if (action === "players") return json({ players: catalog.players(ref, code, mine) }, { maxAge: 60 });
+        if (action === "play") {
+          return json(catalog.play(ref, code, mine, { source: query.get("source"), skip: query.get("skip") }), { maxAge: 60 });
+        }
+        // Nothing knows intro times yet, so the player shows no skip button.
+        if (action === "skips") return json({ segments: [] }, { maxAge: 60 });
+        break;
+      }
+    }
+    throw new HttpError(404, "Not found.");
+  }
+
+  async function answer(request: Request, ctx: RequestContext, url: URL): Promise<Response> {
+    const [area, ...parts] = url.pathname.slice(1).split("/").map(decode);
+    if (area === "api") return api(request, ctx, url, parts);
+    if (request.method !== "GET" && request.method !== "HEAD") throw new HttpError(405, "That is not possible here.");
+    if (area === "media") return sendFile(request, parts, url.searchParams.get("track"));
+    const status = library.current ? "ready" : "indexing";
+    return json({ service: "spilled-server", status }, { status: library.current ? 200 : 503 });
+  }
+
+  void library.refresh().catch(console.error);
+
+  return {
+    refresh: () => library.refresh(),
+    async handle(request, ctx) {
+      const url = new URL(request.url);
+      if (!isMine(url.pathname)) return null;
+      try {
+        const response = await answer(request, ctx, url);
+        return request.method === "HEAD" && response.body ? new Response(null, response) : response;
+      } catch (error) {
+        // The visitor left; nobody reads this.
+        if (request.signal.aborted) return new Response(null, { status: 499 });
+        return errorResponse(error);
+      }
+    },
+    async close() {
+      library.close();
+      catalog.close();
+      await outbound.close();
+      cache.close();
+    },
+  };
+}
+
+function decode(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    throw new HttpError(400, "That address is not valid.");
+  }
+}
+
+function kindOf(kind: string | undefined): Kind {
+  if (kind !== "series" && kind !== "movie") throw new HttpError(404, "Unknown title type.");
+  return kind;
+}
+
+function idOf(id: string | undefined): number {
+  if (!/^[1-9]\d{0,11}$/.test(id ?? "")) throw new HttpError(400, "Invalid number.");
+  return Number(id);
+}
