@@ -64,7 +64,7 @@ export function backdrop(layer = 0, shade?: Shade): Attachment<HTMLElement> {
 			const seen = await read(media);
 			if (!seen) return;
 			// The next cut may be to something bright, so over video glass stays on the dark side.
-			entry.grid = video ? seen.map((level, n) => Math.max(level, 0.5, (entry.grid?.[n] ?? 0) * 0.85)) : seen;
+			entry.grid = video ? seen.map((level, n) => Math.max(level, 0.7, (entry.grid?.[n] ?? 0) * 0.85)) : seen;
 		};
 		const event = video ? 'loadeddata' : 'load';
 		media.addEventListener(event, measure);
