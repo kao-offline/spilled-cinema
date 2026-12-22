@@ -84,7 +84,8 @@ export function animate(step: Step, { follows = false } = {}): () => void {
 	return () => steps.delete(step);
 }
 
-const isStill = () => steps.size === [...steps].filter((step) => followers.has(step)).length;
+/** Whether nothing moves right now. */
+export const isStill = () => steps.size === [...steps].filter((step) => followers.has(step)).length;
 
 /** Waits until nothing moves, for work that would cost a frame. */
 export const whenStill = () => new Promise<void>((done) => (isStill() ? done() : waiting.push(done)));

@@ -1,5 +1,6 @@
 import type { Attachment } from 'svelte/attachments';
 import { GRID, levelsOf } from './brightness.ts';
+import { isStill } from './spring.ts';
 
 export type Media = HTMLImageElement | HTMLVideoElement;
 
@@ -68,8 +69,9 @@ export function backdrop(layer = 0, shade?: Shade): Attachment<HTMLElement> {
 		const event = video ? 'loadeddata' : 'load';
 		media.addEventListener(event, measure);
 		if (isReady(media)) void measure();
+		// The graphics chip has enough to do while something moves.
 		const timer = video
-			? setInterval(() => !media.paused && !document.hidden && void measure(), 400)
+			? setInterval(() => !media.paused && !document.hidden && isStill() && void measure(), 400)
 			: undefined;
 		return () => {
 			backdrops.delete(entry);
