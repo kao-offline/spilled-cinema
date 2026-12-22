@@ -28,7 +28,7 @@ See what would come along. This changes nothing:
 docker run --rm -v old-data:/old:ro -v new-data:/data spilled-cinema:1 spilled-data import /old/state --dry-run
 ```
 
-Compare the "found" column with what you know: accounts, profiles, saved titles. Then import, and start it on another port:
+Compare the "found" column with what you know: accounts, profiles, saved titles. A note that a file is not in the folder is normal for things nobody used yet, such as passkeys. Then import, and start it on another port:
 
 ```sh
 docker run --rm -v old-data:/old:ro -v new-data:/data spilled-cinema:1 spilled-data import /old/state
