@@ -51,6 +51,8 @@ Compress pages in the server entry if you like, but leave answers alone that alr
 | `SPILLED_REMOTE_RECEIVER_URL` / `_PORT` | Health address of the infrared receiver. Default `http://127.0.0.1:8765/health`. |
 | `SPILLED_ENV_FILE` | File with `KEY=value` lines. Default: `.env.local` and `.env` in the working directory. |
 
+Running it in a container, switching over from the Rust server and switching back: [DEPLOY.md](DEPLOY.md).
+
 ## Bringing data over from an older server
 
 ```sh
