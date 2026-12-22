@@ -16,14 +16,15 @@
 	const art = $derived(artwork(url, role));
 </script>
 
+<!-- The size is text: Svelte writes a number again when it takes over the page, on every picture. -->
 {#if art}
 	<img
 		{@attach imageFallback}
 		srcset={art.srcset}
 		sizes={art.srcset && sizes}
 		src={art.src}
-		{width}
-		{height}
+		width={`${width}`}
+		height={`${height}`}
 		{alt}
 		loading={priority ? 'eager' : 'lazy'}
 		fetchpriority={priority ? 'high' : undefined}
