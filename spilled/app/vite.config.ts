@@ -1,0 +1,23 @@
+import adapter from '@sveltejs/adapter-node';
+import { sveltekit } from '@sveltejs/kit/vite';
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+	plugins: [
+		sveltekit({
+			adapter: adapter({ precompress: true }),
+			compilerOptions: { runes: true },
+			// The offline shell stands in for any address, so its links must not depend on one.
+			paths: { relative: false }
+		})
+	],
+	server: { port: 5173 },
+	build: { target: 'es2022' },
+	test: {
+		include: ['tests/unit/**/*.test.ts'],
+		environment: 'jsdom',
+		// Runes in tests need the browser build of Svelte.
+		server: { deps: { inline: [/svelte/] } }
+	},
+	resolve: process.env.VITEST ? { conditions: ['browser'] } : undefined
+});

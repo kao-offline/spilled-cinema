@@ -1,0 +1,10 @@
+node_modules/
+.svelte-kit/
+build/
+test-results/
+playwright-report/
+speed-report.json
+*.local
+
+# The repo root ignores every downloads/ folder; this one is a screen.
+!src/routes/**/downloads/
