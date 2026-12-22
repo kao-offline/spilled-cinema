@@ -27,7 +27,7 @@ const entry = (n: number): Entry => {
 	const title = `${FIRST[n % 8]} ${SECOND[Math.floor(n / 8) % 8]}`;
 	return {
 		n,
-		provider: n % 2 ? 'bombuj' : 'svetserialu',
+		provider: n % 2 ? 'archive' : 'files',
 		kind: n % 3 === 2 ? 'movie' : 'series',
 		slug: `${title.toLowerCase().replace(' ', '-')}-${n}`,
 		title
@@ -65,9 +65,9 @@ export function makeData(art: ArtBase) {
 			.map((e) => feedItem(e, wide))
 	});
 	const feeds: Feed[] = [
-		rail('svetserialu', 'series', 'new-episodes', 'New episodes on SvetSerialu', true),
-		rail('bombuj', 'movie', 'latest-movies', 'New films on Bombuj', false),
-		rail('bombuj', 'series', 'latest-series', 'New series on Bombuj', false)
+		rail('files', 'series', 'new-episodes', 'New episodes on My files', true),
+		rail('archive', 'movie', 'latest-movies', 'New films on Archive', false),
+		rail('archive', 'series', 'latest-series', 'New series on Archive', false)
 	];
 
 	const PAGE = 12;
@@ -113,7 +113,7 @@ export function makeData(art: ArtBase) {
 		const other = ENTRIES.find((o) => o.n === e.n + 9 && o.kind === e.kind);
 		return {
 			provider: e.provider,
-			providerLabel: e.provider === 'bombuj' ? 'Bombuj' : 'SvetSerialu',
+			providerLabel: e.provider === 'archive' ? 'Archive' : 'My files',
 			kind: e.kind,
 			slug: e.slug,
 			title: e.title,

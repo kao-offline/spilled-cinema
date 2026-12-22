@@ -26,6 +26,13 @@
 	const season = $derived(picked?.slug === data.ref.slug ? picked.season : ownSeason);
 	const episodes = $derived(title?.seasons.find((s) => s.number === season)?.episodes ?? []);
 
+	/** Saved once, but the source it came from is gone or no longer has it. */
+	const gone = $derived(
+		!data.title.data &&
+			(data.title.error?.status === 404 ||
+				data.providers?.data?.some((p) => p.id === data.ref.provider) === false)
+	);
+
 	let live = $state(false);
 	onMount(() => void (live = true));
 	const languages = $derived(
@@ -82,7 +89,10 @@
 		</p>
 		<p>{title.description ?? meta?.overview ?? ''}</p>
 
-		{#if next}
+		{#if gone}
+			<p data-state="no-source">None of this server's sources has this title right now.</p>
+			{#if meta?.tmdbId}<a href={`/tmdb/${data.ref.kind}/${meta.tmdbId}`}>Look for it again</a>{/if}
+		{:else if next}
 			<a href={watchHref(data.ref, next.code)}>{next.resume ? 'Resume' : 'Play'} {next.label ?? ''}</a>
 		{/if}
 		{#if saved}

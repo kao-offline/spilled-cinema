@@ -47,6 +47,9 @@ export type AdminSettings = {
 
 export type Peer = { network: string; name: string; mode: string; capabilities: Capabilities };
 
+/** A passkey on one of the viewer's devices. `created` is in seconds. */
+export type Passkey = { id: string; label: string; created: number };
+
 export type Profile = { id: string; name: string; color: string; account?: string | null };
 
 export type Progress = {
@@ -251,6 +254,7 @@ export type DownloadJob = {
 export type Downloads = { ffmpeg: boolean; jobs: DownloadJob[] };
 
 export type VaultFile = { id: string; title: string; captions: boolean };
-export type Provider = { id: string; label: string };
+/** A place titles come from. `feeds` are lists it can page through, if it has any. */
+export type Provider = { id: string; label: string; feeds?: { id: string; title: string }[] };
 
 export type RemoteSession = { token: string; url: string; lan: boolean };

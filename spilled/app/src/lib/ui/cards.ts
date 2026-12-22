@@ -1,5 +1,5 @@
 import { fraction, itemHref, providerName, titleHref, tmdbHref, watchHref } from '../api/format.ts';
-import type { FeedItem, LibraryItem, Progress, SearchHit, TmdbItem } from '../api/types.ts';
+import type { FeedItem, LibraryItem, Progress, Provider, SearchHit, TmdbItem } from '../api/types.ts';
 import type { Card } from './Cards.svelte';
 
 const year = (value: string | null | undefined) => value || undefined;
@@ -20,11 +20,11 @@ export const tmdbCard = (item: TmdbItem): Card => ({
 	image: item.poster
 });
 
-export const hitCard = (hit: SearchHit): Card => ({
+export const hitCard = (hit: SearchHit, providers: readonly Provider[] | undefined): Card => ({
 	id: `${hit.provider}:${hit.kind}:${hit.slug}`,
 	href: titleHref(hit),
 	title: hit.title,
-	note: [year(hit.years), providerName(hit.provider)].filter(Boolean).join(' · '),
+	note: [year(hit.years), providerName(hit.provider, providers)].filter(Boolean).join(' · '),
 	image: hit.poster
 });
 

@@ -21,7 +21,7 @@ for (const [lang, tone] of [
 		...['-f', 'lavfi', '-i', 'testsrc=s=320x180:r=25:d=4'],
 		...['-f', 'lavfi', '-i', `sine=f=${tone}:r=44100:d=4`],
 		...[...X264, '-g', '100', '-bf', '0', ...AAC, '-shortest'],
-		...['-muxdelay', '0', '-f', 'mpegts', `${lang}.m2ts`]
+		...['-muxdelay', '0', '-f', 'mpegts', '-mpegts_m2ts_mode', '0', `${lang}.m2ts`]
 	);
 }
 ffmpeg(

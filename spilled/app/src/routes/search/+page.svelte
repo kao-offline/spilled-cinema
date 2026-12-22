@@ -3,6 +3,7 @@
 	import { fold } from '#lib/api/format.ts';
 	import Cards from '#lib/ui/Cards.svelte';
 	import { hitCard, itemCard } from '#lib/ui/cards.ts';
+	import NoSources from '#lib/ui/NoSources.svelte';
 	import QueryState from '#lib/ui/QueryState.svelte';
 
 	let { data } = $props();
@@ -48,9 +49,10 @@
 			<Cards cards={saved.map(itemCard)} />
 		</section>
 	{/if}
-	{#if data.results}
+	<NoSources providers={data.providers} />
+	{#if data.results && data.providers?.data?.length !== 0}
 		<QueryState query={data.results} />
 		{#if data.results.data?.length === 0}<p>Nothing matches “{data.q}”.</p>{/if}
-		<Cards cards={(data.results.data ?? []).map(hitCard)} eager={6} />
+		<Cards cards={(data.results.data ?? []).map((hit) => hitCard(hit, data.providers?.data))} eager={6} />
 	{/if}
 </main>

@@ -2,6 +2,7 @@
 	import { itemHref } from '#lib/api/format.ts';
 	import Cards from '#lib/ui/Cards.svelte';
 	import { feedCard, progressCard, tmdbCard } from '#lib/ui/cards.ts';
+	import NoSources from '#lib/ui/NoSources.svelte';
 	import Picture from '#lib/ui/Picture.svelte';
 	import PreloadPicture from '#lib/ui/PreloadPicture.svelte';
 	import QueryState from '#lib/ui/QueryState.svelte';
@@ -47,6 +48,7 @@
 		</section>
 	{/if}
 
+	<NoSources providers={data.providers} />
 	<QueryState query={data.feeds} />
 	{#each data.feeds.data ?? [] as feed (feed.id)}
 		<section>

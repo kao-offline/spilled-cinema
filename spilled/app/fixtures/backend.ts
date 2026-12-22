@@ -6,8 +6,10 @@ import type {
 	DownloadJob,
 	Language,
 	LibraryItem,
+	Passkey,
 	ProfileState,
 	Progress,
+	Provider,
 	SourcePlayer
 } from '../src/lib/api/types.ts';
 import { ENTRIES, findEntry, makeData, type ArtBase } from './data.ts';
@@ -38,10 +40,11 @@ type World = {
 	states: Map<string, ProfileState>;
 	/** Cookie to account. */
 	sessions: Map<string, string>;
-	/** Passkey to account. */
-	passkeys: Map<string, string>;
+	passkeys: (Passkey & { account: string })[];
 	jobs: DownloadJob[];
 	rules: Rule[];
+	/** `false` for a server that has nothing to watch from. */
+	sources: boolean;
 	seen: { method: string; path: string; body?: unknown }[];
 };
 
@@ -82,9 +85,10 @@ export function fixtureBackend(options: FixtureOptions = {}): Backend {
 			profiles,
 			states: new Map(profiles.map((p) => [p.id, startState()])),
 			sessions: new Map(),
-			passkeys: new Map(),
+			passkeys: [],
 			jobs: [],
 			rules: [],
+			sources: true,
 			seen: []
 		};
 	};
@@ -161,12 +165,30 @@ export function fixtureBackend(options: FixtureOptions = {}): Backend {
 	/** Paths a guest of a public server may use too. */
 	async function browse(call: Call): Promise<Response | undefined> {
 		const { path, query } = call;
+		if (!world.sources) {
+			if (['providers', 'feeds', 'search', 'library'].includes(path[0]!)) return Response.json([]);
+			if (path[0] === 'titles') return problem(404, 'That title is not on this server any more.');
+		}
 		switch (path[0]) {
 			case 'providers':
 				return Response.json([
-					{ id: 'svetserialu', label: 'SvetSerialu' },
-					{ id: 'bombuj', label: 'Bombuj' }
-				]);
+					{
+						id: 'files',
+						label: 'My files',
+						feeds: [
+							{ id: 'new-episodes', title: 'All new episodes' },
+							{ id: 'new-series', title: 'New series' }
+						]
+					},
+					{
+						id: 'archive',
+						label: 'Archive',
+						feeds: [
+							{ id: 'latest-movies', title: 'Movies' },
+							{ id: 'latest-series', title: 'Series' }
+						]
+					}
+				] satisfies Provider[]);
 			case 'feeds': {
 				const [, provider] = path;
 				const page = Number(query.get('page') ?? 1);
@@ -189,7 +211,7 @@ export function fixtureBackend(options: FixtureOptions = {}): Backend {
 				if (!entry) return problem(404, 'TMDB does not know that title.');
 				const { n, provider, kind, slug } = entry;
 				// Every seventh title is on none of the sources.
-				const matches = n % 7 === 6 ? [] : [{ provider, providerLabel: provider, kind, slug }];
+				const matches = n % 7 === 6 || !world.sources ? [] : [{ provider, providerLabel: provider, kind, slug }];
 				return Response.json({ item: data.tmdb(entry), matches });
 			}
 			case 'person':
@@ -261,7 +283,7 @@ export function fixtureBackend(options: FixtureOptions = {}): Backend {
 	function title({ path, query }: Call): Response {
 		const [, provider = '', kind = '', slug = '', code, action] = path;
 		const entry = findEntry(provider, kind, slug);
-		if (!entry) return problem(404, 'That title is not on this site any more.');
+		if (!entry) return problem(404, 'That title is not on this server any more.');
 		if (!code) return Response.json(data.title(entry));
 		if (code === 'languages') {
 			const season = Number(query.get('season') ?? 1);
@@ -365,7 +387,7 @@ export function fixtureBackend(options: FixtureOptions = {}): Backend {
 	}
 
 	/** Checks the shape of the browser's answer, not the signature: that is core's job. */
-	function passkey({ request, path, input, viewer }: Call): Response {
+	function passkey({ request, method, path, input, viewer }: Call): Response {
 		const rpId = new URL(request.url).hostname;
 		const challenge = randomBytes(32).toString('base64url');
 		const type = () => {
@@ -374,13 +396,22 @@ export function fixtureBackend(options: FixtureOptions = {}): Backend {
 		};
 		if (path[1] === 'login') {
 			if (path[2] === 'options') return Response.json({ challenge, rpId, allow: [] });
-			const owner = world.passkeys.get(String(input.id));
+			const owner = world.passkeys.find((p) => p.id === input.id)?.account;
 			const user = world.users.find((u) => u.id === owner);
 			return user && type() === 'webauthn.get' && input.signature && input.authenticatorData
 				? startSession(user, request)
 				: problem(401, "This passkey isn't registered on this server.");
 		}
 		if (!viewer) return problem(401, 'Sign in first.');
+		if (path[1] === 'credentials') {
+			const mine = world.passkeys.filter((p) => p.account === viewer.id);
+			if (method === 'GET') {
+				return Response.json(mine.map(({ id, label, created }) => ({ id, label, created })));
+			}
+			if (!mine.some((p) => p.id === path[2])) return problem(404, 'Unknown passkey.');
+			world.passkeys = world.passkeys.filter((p) => p.id !== path[2]);
+			return empty();
+		}
 		if (path[2] === 'options') {
 			return Response.json({
 				challenge,
@@ -395,7 +426,12 @@ export function fixtureBackend(options: FixtureOptions = {}): Backend {
 		if (type() !== 'webauthn.create' || !input.attestationObject) {
 			return problem(400, 'Unreadable passkey.');
 		}
-		world.passkeys.set(String(input.id), viewer.id);
+		world.passkeys.push({
+			id: String(input.id),
+			label: String(input.label),
+			created: START / 1000,
+			account: viewer.id
+		});
 		return empty();
 	}
 
@@ -410,6 +446,7 @@ export function fixtureBackend(options: FixtureOptions = {}): Backend {
 	async function control(request: Request, action: string): Promise<Response> {
 		if (action === 'reset') world = newWorld();
 		else if (action === 'rule') world.rules.push((await request.json()) as Rule);
+		else if (action === 'no-sources') world.sources = false;
 		else if (action === 'seen') return Response.json(world.seen);
 		else return problem(404, 'Not found.');
 		return empty();
@@ -488,7 +525,7 @@ const playersOf = (provider: string, kind: string): SourcePlayer[] =>
 		['alpha', 'beta'].map((host) => ({
 			id: `${host}-${language.id}`,
 			provider,
-			providerLabel: provider === 'bombuj' ? 'Bombuj' : 'SvetSerialu',
+			providerLabel: provider === 'archive' ? 'Archive' : 'My files',
 			host,
 			hostLabel: host === 'alpha' ? 'Alpha' : 'Beta',
 			language,

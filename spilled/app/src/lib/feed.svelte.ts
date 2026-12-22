@@ -1,17 +1,5 @@
 import type { FeedItem, FeedPage, Query } from './api/index.ts';
 
-export const SOURCE_FEEDS: Record<string, { id: string; title: string }[]> = {
-	svetserialu: [
-		{ id: 'new-episodes', title: 'All new episodes' },
-		{ id: 'subtitled-episodes', title: 'With subtitles' },
-		{ id: 'new-series', title: 'New series' }
-	],
-	bombuj: [
-		{ id: 'latest-movies', title: 'Movies' },
-		{ id: 'latest-series', title: 'Series' }
-	]
-};
-
 export const AUDIO_FILTERS = [
 	{ id: 'all', title: 'All' },
 	{ id: 'subtitles', title: 'Subtitles' },

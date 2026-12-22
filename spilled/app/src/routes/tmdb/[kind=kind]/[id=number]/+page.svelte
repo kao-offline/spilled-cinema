@@ -3,6 +3,7 @@
 	import { titleHref } from '#lib/api/format.ts';
 	import { reads } from '#lib/api/index.ts';
 	import Picture from '#lib/ui/Picture.svelte';
+	import NoSources from '#lib/ui/NoSources.svelte';
 	import QueryState from '#lib/ui/QueryState.svelte';
 
 	let { data } = $props();
@@ -23,7 +24,10 @@
 		<h1>{found.item.title}</h1>
 		<Picture url={found.item.backdrop} role="hero" sizes="100vw" width={1280} height={720} priority />
 		<p>{found.item.overview ?? ''}</p>
-		{#if !found.matches.length}<p>None of your sources has this title right now.</p>{/if}
+		<NoSources providers={data.providers} />
+		{#if !found.matches.length && data.providers?.data?.length !== 0}
+			<p data-state="no-source">None of this server's sources has this title right now.</p>
+		{/if}
 	{:else}
 		<h1>Looking for it on your sources…</h1>
 		<QueryState query={data.match} />

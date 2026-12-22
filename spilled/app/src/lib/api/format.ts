@@ -1,7 +1,7 @@
-import type { Episode, Kind, LibraryItem, Progress, Title } from './types.ts';
+import type { Episode, Kind, LibraryItem, Progress, Provider, Title } from './types.ts';
 
-const PROVIDER_NAMES: Record<string, string> = { svetserialu: 'SvetSerialu', bombuj: 'Bombuj' };
-export const providerName = (id: string) => PROVIDER_NAMES[id] ?? id;
+export const providerName = (id: string, providers: readonly Provider[] | undefined) =>
+	providers?.find((p) => p.id === id)?.label ?? id;
 
 /** Lowercase without accents: "Perníkový táta" → "pernikovy tata". */
 export const fold = (text: string) =>
@@ -65,7 +65,7 @@ export function titleFromItem(item: LibraryItem): Title | undefined {
 	if (!item.seasons?.length && item.kind !== 'movie') return undefined;
 	return {
 		provider: item.provider,
-		providerLabel: providerName(item.provider),
+		providerLabel: item.provider,
 		kind: item.kind,
 		slug: item.slug,
 		title: item.title,
