@@ -51,6 +51,21 @@ Compress pages in the server entry if you like, but leave answers alone that alr
 | `SPILLED_REMOTE_RECEIVER_URL` / `_PORT` | Health address of the infrared receiver. Default `http://127.0.0.1:8765/health`. |
 | `SPILLED_ENV_FILE` | File with `KEY=value` lines. Default: `.env.local` and `.env` in the working directory. |
 
+## Bringing data over from an older server
+
+```sh
+SPILLED_DATA_PATH=/data npx spilled-data import /old/data --dry-run   # only counts
+SPILLED_DATA_PATH=/data npx spilled-data import /old/data
+```
+
+The folder is the Rust server's data folder (`accounts.json`…) or the first version's (`node.db`…). It is only read. Accounts, passwords, sessions, passkeys, profiles, progress, saved titles, favourites and artwork choices come along, and nobody has to sign in again.
+
+- **It can run again**, also while either server is running, to fetch what happened there since. Progress keeps the newest entry of both. For everything else, a change made only there arrives, a change made here stays, and what was deleted here doesn't come back. An account removed there is disabled here.
+- **It is all or nothing.** A damaged file, or two separate accounts with the same login, stops it before anything is written.
+- `artwork.json` and `links.json` are placed next to `core.db` in the format they always had, for the media package. Downloaded videos and their `downloads.json` are in the vault folder, which this command doesn't touch.
+
+`npx spilled-data export /new/folder` writes everything back in the Rust server's format, including sessions made here. To move forward again after that, import into a new, empty folder.
+
 ## Added on top of the Rust routes
 
 | Route | Why |
