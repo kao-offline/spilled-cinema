@@ -1,0 +1,55 @@
+import { expect, markTab, NEW_SHOW, open, sameTab, SHOW, test } from './base.ts';
+
+test('a favourite shows at once and is taken back when the server refuses', async ({ page, world }) => {
+	await world.signIn();
+	await open(page, SHOW);
+	const heart = page.getByRole('button', { name: 'Favorite' });
+	await expect(heart).toHaveAttribute('aria-pressed', 'false');
+	await world.rule({ path: '/list', delay: 1000, status: 422 });
+	await heart.click();
+	await expect(heart).toHaveAttribute('aria-pressed', 'true', { timeout: 300 });
+	await expect(heart).toHaveAttribute('aria-pressed', 'false');
+	await expect(page.getByText(/That change was undone/)).toBeVisible();
+});
+
+test('opening a title from a rail saves it, a shared link does not', async ({ page, world }) => {
+	await world.signIn();
+	await open(page, `/title/files/series/${NEW_SHOW}`);
+	await expect(page.getByRole('button', { name: 'Add to vault' })).toBeVisible();
+	await open(page, '/search?q=winter%20orchard');
+	await page.getByRole('link', { name: /Winter Orchard/ }).first().click();
+	await expect(page.getByRole('button', { name: 'Remove from vault' })).toBeVisible();
+	await expect(page).toHaveURL(/\/title\//);
+	await expect.poll(async () => (await world.seen('/list')).length).toBe(1);
+});
+
+for (const how of ['hover', 'focus', 'touch'] as const) {
+	test(`${how} fetches a title before it is opened`, async ({ browser, baseURL }) => {
+		const context = await browser.newContext({ hasTouch: how === 'touch', baseURL });
+		const page = await context.newPage();
+		await page.request.post('/api/fixture/reset', { data: {} });
+		await open(page, '/search?q=winter%20orchard');
+		await markTab(page);
+		const link = page.getByRole('link', { name: /Winter Orchard/ }).first();
+		const asked = page.waitForRequest((r) => /\/api\/titles\/.*winter-orchard/.test(r.url()));
+		if (how === 'hover') await link.hover();
+		if (how === 'focus') await link.focus();
+		if (how === 'touch') await link.dispatchEvent('touchstart');
+		await asked;
+		expect(page.url()).toContain('/search');
+		expect(await sameTab(page)).toBe(true);
+		await context.close();
+	});
+}
+
+test('a change made without a connection is sent later', async ({ page, context, world }) => {
+	await world.signIn();
+	await open(page, SHOW);
+	await expect(page.getByRole('button', { name: 'Remove from vault' })).toBeVisible();
+	await context.setOffline(true);
+	await page.getByRole('button', { name: 'Favorite' }).click();
+	await page.waitForTimeout(500);
+	await expect(page.getByRole('button', { name: 'Favorite' })).toHaveAttribute('aria-pressed', 'true');
+	await context.setOffline(false);
+	await expect.poll(async () => (await world.seen('/list')).length).toBe(1);
+});
