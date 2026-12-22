@@ -17,7 +17,7 @@
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "test": "vitest run",
     "test:browser": "playwright test",
-    "speed": "node scripts/speed.ts",
+    "speed": "node scripts/speed/index.ts",
     "fixtures:media": "node scripts/make-media.ts"
   },
   "devDependencies": {
