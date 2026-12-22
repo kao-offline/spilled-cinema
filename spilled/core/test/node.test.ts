@@ -132,6 +132,9 @@ test("settings from the environment and its files", (t) => {
   loadEnvFiles(env, dir);
   const options = optionsFromEnv(env);
   assert.deepEqual(options, {
+    hub: undefined,
+    tunnel: undefined,
+    outbound: { allowPrivate: false, systemDns: false },
     dataPath: "already",
     settings: { mode: "public", name: "Movie Night" },
     adminPassword: "a=b",

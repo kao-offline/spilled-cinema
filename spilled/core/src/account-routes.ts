@@ -12,7 +12,7 @@ import {
   setCookie,
   text,
 } from "./http.ts";
-import { LoginLimiter } from "./limits.ts";
+import { AttemptLimiter } from "./limits.ts";
 import { hashPassword, verifyNothing, verifyPassword } from "./password.ts";
 import { networkName, parseSettings, type Settings } from "./settings.ts";
 import type { RequestContext } from "./types.ts";
@@ -43,7 +43,7 @@ export function tooManyAttempts(): Response {
 }
 
 export class AccountRoutes {
-  readonly limiter = new LoginLimiter();
+  readonly limiter = new AttemptLimiter();
   #accounts: Accounts;
   #settings: Settings;
   #settingsChanged: () => void;

@@ -1,8 +1,10 @@
 /** Settings from the environment, under the same names the Rust server uses. */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { OutboundOptions } from "./outbound.ts";
 import type { Relink } from "./profiles.ts";
 import type { NodeSettings } from "./settings.ts";
+import type { TunnelOptions } from "./tunnel.ts";
 
 export type CoreOptions = {
   /** Folder for `core.db`. */
@@ -17,6 +19,10 @@ export type CoreOptions = {
   relink?: Relink | undefined;
   /** Health address of the infrared receiver service. */
   receiver?: { url: string; port: number } | undefined;
+  /** The server that keeps the list of servers. Without it this one stays out of the network. */
+  hub?: string | undefined;
+  tunnel?: TunnelOptions | undefined;
+  outbound?: OutboundOptions | undefined;
 };
 
 type Env = Record<string, string | undefined>;
@@ -29,6 +35,9 @@ export function optionsFromEnv(env: Env = process.env): CoreOptions {
   const port = Number(env.SPILLED_REMOTE_RECEIVER_PORT) || 8765;
   return {
     receiver: { url: env.SPILLED_REMOTE_RECEIVER_URL || `http://127.0.0.1:${port}/health`, port },
+    hub: env.SPILLED_HUB || undefined,
+    tunnel: env.SPILLED_TUNNEL ? { kind: env.SPILLED_TUNNEL, binary: env.SPILLED_CLOUDFLARED } : undefined,
+    outbound: { allowPrivate: env.SPILLED_ALLOW_PRIVATE_PROXY === "1", systemDns: env.SPILLED_DNS === "system" },
     dataPath: env.SPILLED_DATA_PATH || "data",
     settings,
     adminPassword: env.SPILLED_PASSWORD || undefined,

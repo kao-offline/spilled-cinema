@@ -58,6 +58,29 @@ const MIGRATIONS: string[] = [
   CREATE INDEX progress_age ON progress (profile, at);
   CREATE TABLE lists (profile TEXT PRIMARY KEY, items TEXT NOT NULL);
   `,
+  `
+  -- This server's own signing key, as a JWK. It proves the network name.
+  CREATE TABLE node_identity (id INTEGER PRIMARY KEY CHECK (id = 1), jwk TEXT NOT NULL);
+  CREATE TABLE peers (
+    network TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    capabilities TEXT NOT NULL,
+    -- Null for servers that don't sign their announcements.
+    key TEXT,
+    seen_at INTEGER NOT NULL
+  );
+  -- Browsers of ours that are signed in on another server.
+  CREATE TABLE remote_sessions (
+    id TEXT PRIMARY KEY,
+    network TEXT NOT NULL,
+    url TEXT NOT NULL,
+    key TEXT,
+    cookie TEXT NOT NULL,
+    used_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 export class Db {

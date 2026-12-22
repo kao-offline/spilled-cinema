@@ -1,6 +1,6 @@
 # @spilled/core
 
-Accounts, sessions, passkeys, profiles, watch progress and the phone remote for Spilled Cinema. It answers the same paths with the same JSON and status codes as the Rust server, and keeps everything in one SQLite file, `core.db`.
+Accounts, sessions, passkeys, profiles, watch progress, the network between servers and the phone remote for Spilled Cinema. It answers the same paths with the same JSON and status codes as the Rust server, and keeps everything in one SQLite file, `core.db`.
 
 ```sh
 npm install
@@ -29,7 +29,7 @@ const server = createServer(toNodeListener(handle));
 server.listen(3030, () => core.listening(server.address() as AddressInfo));
 ```
 
-`createPipeline` runs the access guard, then core's and the other packages' handlers, then the pages. **Pages that load data while rendering must send those requests through `handle` too**, with the visitor's cookie. Calling a package's `handle` directly skips the guard.
+`createPipeline` first settles whether a request belongs to another server in the network, then runs the access guard, then core's and the other packages' handlers, then the pages. **Pages that load data while rendering must send those requests through `handle` too**, with the visitor's cookie. Calling a package's `handle` directly skips the guard.
 
 Compress pages in the server entry if you like, but leave answers alone that already have a `content-encoding`, and never compress `text/event-stream`.
 
@@ -44,6 +44,10 @@ Compress pages in the server entry if you like, but leave answers alone that alr
 | `SPILLED_PASSWORD` | Creates an owner called `admin` when there is no account yet. |
 | `SPILLED_VERIFY_LOGIN`, `SPILLED_VERIFY_PASSWORD` | Keeps a member account for the service that checks this server. |
 | `SPILLED_TRUSTED_PROXIES` | Addresses or ranges of your reverse proxy or tunnel, comma separated. Only these may say who the visitor is. Without it, everyone behind the proxy shares one login limit. |
+| `SPILLED_HUB` | The server that leads the network, for example `https://cinema.example`. **Nothing is built in**, unlike the Rust server: without it this server stays out of the network. Leave it empty on the hub itself. |
+| `SPILLED_TUNNEL=cloudflared`, `SPILLED_CLOUDFLARED` | Opens a free Cloudflare tunnel, for a server without an address of its own; the second is the path to the program. |
+| `SPILLED_DNS=system` | Looks names up with the system's DNS only. Otherwise other servers' names are asked over HTTPS first. |
+| `SPILLED_ALLOW_PRIVATE_PROXY=1` | Lets other servers have private addresses and plain http. Only for trying the network out on one computer. |
 | `SPILLED_REMOTE_RECEIVER_URL` / `_PORT` | Health address of the infrared receiver. Default `http://127.0.0.1:8765/health`. |
 | `SPILLED_ENV_FILE` | File with `KEY=value` lines. Default: `.env.local` and `.env` in the working directory. |
 
@@ -55,6 +59,23 @@ Compress pages in the server entry if you like, but leave answers alone that alr
 | `GET /api/passkey/credentials`, `DELETE /api/passkey/credentials/{id}` | Removing the passkey of a lost phone. |
 | `GET /api/remote/watch?token=` | Server-sent `state` events, so the phone shows what is playing without asking every two seconds. |
 | `ETag` on `GET /api/profiles/{id}/state` | A visit without news costs a 304. |
+
+## The network between servers
+
+A server with `SPILLED_HUB` and a public address announces itself to the hub every five minutes. On the hub's site:
+
+- Signing in as `username.servername` signs in on that server. The hub keeps that server's session and passes the requests on; the browser only gets a random id.
+- A signed-out visitor of a private hub browses through a public server, as far as that server lets guests. One visitor stays with one server, and moves on when it stops answering.
+
+Browsers only ever talk to the site they opened. The other servers belong to strangers, so:
+
+- Private addresses are refused when connecting, on the address actually used. Redirects are refused.
+- Cookies, unknown headers, pages and scripts from another server never reach the browser. What does get through is sandboxed.
+- A visitor's cookies, address and referrer are not passed on.
+- A login that exists here always means the account here, also with a dot in it, so its password never goes elsewhere.
+- Announcements are signed. A server's name stays its own for 90 days after it was last seen, and sessions only follow a server to a new address when it holds the same key. Rust servers don't sign: they can join, but their names are free again after 15 minutes offline, and their sessions stay with the first address.
+
+`npm test` also runs against the real Rust server, both ways round, when `SPILLED_RUST_SERVER` holds the path of its binary.
 
 ## The phone remote
 
