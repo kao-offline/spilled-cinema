@@ -8,6 +8,7 @@ import { Guard, type Guarded } from "./guard.ts";
 import { errorResponse, json, Router } from "./http.ts";
 import { Passkeys } from "./passkey.ts";
 import { Profiles } from "./profiles.ts";
+import { type LocalAddress, Remote } from "./remote.ts";
 import { Settings } from "./settings.ts";
 import type { RequestContext, Service } from "./types.ts";
 
@@ -19,8 +20,8 @@ const RELINK_EVERY_MS = 24 * 3600 * 1000;
 export type Core = Service & {
   /** The access guard: who is asking, and an answer when they may not. */
   guard(request: Request, clientIp: string): Guarded;
-  /** Call once the server accepts connections; starts background work. */
-  listening(): void;
+  /** Call with `server.address()` once connections are accepted; starts background work. */
+  listening(local: LocalAddress): void;
 };
 
 export async function createCore(options: CoreOptions): Promise<Core> {
@@ -49,6 +50,8 @@ export async function createCore(options: CoreOptions): Promise<Core> {
   new AccountRoutes(accounts, settings, () => {}).mount(router);
   new Passkeys(accounts, settings).mount(router);
   profiles.mount(router);
+  const remote = new Remote({ receiver: options.receiver });
+  remote.mount(router);
 
   let relinkTimer: NodeJS.Timeout | undefined;
   const relinkLater = (delay: number) => {
@@ -67,12 +70,14 @@ export async function createCore(options: CoreOptions): Promise<Core> {
   return {
     guard: (request, clientIp) => guard.check(request, clientIp),
     handle: (request, ctx) => router.handle(request, ctx),
-    listening() {
+    listening(local) {
+      remote.listening(local);
       if (!accounts.any()) console.log("No accounts yet: open the site to create the owner account.");
       if (options.relink) relinkLater(RELINK_FIRST_MS);
     },
     async close() {
       clearTimeout(relinkTimer);
+      remote.close();
       db.close();
     },
   };
