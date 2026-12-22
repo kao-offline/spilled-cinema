@@ -8,6 +8,7 @@
 	import Picture from '#lib/ui/Picture.svelte';
 	import PreloadPicture from '#lib/ui/PreloadPicture.svelte';
 	import QueryState from '#lib/ui/QueryState.svelte';
+	import { later } from '#lib/ui/later.svelte.ts';
 	import { nextUp } from '#lib/vault/vault.svelte.ts';
 
 	let { data } = $props();
@@ -24,7 +25,12 @@
 	);
 	let picked = $state<{ slug: string; season: number }>();
 	const season = $derived(picked?.slug === data.ref.slug ? picked.season : ownSeason);
-	const episodes = $derived(title?.seasons.find((s) => s.number === season)?.episodes ?? []);
+	const rest = later();
+	/** More than fits under the title on any screen. */
+	const FIRST = 3;
+	const episodes = $derived(
+		(title?.seasons.find((s) => s.number === season)?.episodes ?? []).slice(0, rest.now ? undefined : FIRST)
+	);
 
 	/** Saved once, but the source it came from is gone or no longer has it. */
 	const gone = $derived(
@@ -154,7 +160,10 @@
 							<Picture url={episode.still} role="still" sizes="300px" width={300} height={169} />
 							{episode.number}. {episode.title ?? `Episode ${episode.number}`}
 						</a>
-						<small>{(languages?.data?.episodes[episode.code] ?? []).map((l) => l.label).join(', ')}</small>
+						<!-- They come later. The empty line keeps their place. -->
+						<div>
+							<small>{(languages?.data?.episodes[episode.code] ?? []).map((l) => l.label).join(', ') || '\u00a0'}</small>
+						</div>
 						{#if progress?.d && !watched(progress)}<progress value={progress.t / progress.d}></progress>{/if}
 						<button
 							type="button"
@@ -167,7 +176,7 @@
 			</ol>
 		{/if}
 
-		{#if meta?.cast.length}
+		{#if rest.now && meta?.cast.length}
 			<h2>Cast</h2>
 			<ul>
 				{#each meta.cast as person, i (i)}

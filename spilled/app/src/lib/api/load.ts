@@ -14,6 +14,9 @@ export function markHydrated(): void {
 	hydrated = true;
 }
 
+/** Whether we are past the first page, moving from screen to screen. */
+export const isHydrated = () => hydrated;
+
 /**
  * The answers the server put into this page. Read before anything loads, because
  * SvelteKit takes each one out of the page when it is first asked for.
