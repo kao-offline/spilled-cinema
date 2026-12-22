@@ -10,12 +10,17 @@ if (dev) {
 	else setBackend((await import('../fixtures/backend.ts')).fixtureBackend());
 }
 
-/** Requests for the API that pages make while rendering, and all of them in development. */
+/**
+ * Requests for the API that pages make while rendering, and all of them when `spilled/core`
+ * doesn't run in this process.
+ */
 export const handle: Handle = async ({ event, resolve }) => {
 	const { request } = event;
 	if (isBackendPath(event.url.pathname)) {
-		const answer = await getBackend()?.handle(request, event.getClientAddress());
-		return answer ?? Response.json({ error: 'Not found.' }, { status: 404 });
+		const answer =
+			(await getBackend()?.handle(request, event.getClientAddress())) ??
+			Response.json({ error: 'Not found.' }, { status: 404 });
+		return event.isSubRequest ? answer : compress(request, answer);
 	}
 	const response = await resolve(event);
 	if (response.headers.get('content-type')?.startsWith('text/html')) {

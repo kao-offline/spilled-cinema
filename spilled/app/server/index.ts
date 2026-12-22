@@ -1,12 +1,15 @@
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createServer, type IncomingMessage, type RequestListener, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { pathToFileURL } from 'node:url';
-import { getRequest, setResponse } from '@sveltejs/kit/node';
-import { getBackend, isBackendPath, setBackend } from './backend.ts';
+import { getBackend, isBackendPath, setBackend, type Backend } from './backend.ts';
 import { compress } from './compress.ts';
 
 /**
  * The one process that serves pages and the API. Set `SPILLED_FIXTURES=1` for made-up
  * data, or `SPILLED_API_ORIGIN` to use a server that already runs.
+ *
+ * In production only this folder, `build` and `spilled/core` are there, so nothing here
+ * may import a package.
  */
 
 /** The visitor's address, for the page renderer. Never taken from outside. */
@@ -14,32 +17,64 @@ const ADDRESS = 'x-spilled-client';
 process.env.ADDRESS_HEADER = ADDRESS;
 process.env.PROTOCOL_HEADER ??= 'x-forwarded-proto';
 
+/** What we use of `spilled/core`. TODO: import it with its own types once it is merged. */
+type CoreModule = {
+	loadEnvFiles(): void;
+	optionsFromEnv(): object;
+	createCore(options: object): Promise<{ listening(address: AddressInfo): void; close(): Promise<void> }>;
+	createPipeline(parts: { core: object; services: object[] }): Backend['handle'];
+	clientIpReader(trusted: string[]): (peer: string, headers: Headers) => string;
+	trustedProxies(): string[];
+	toNodeListener(handle: (request: Request, clientIp: string) => Promise<Response>): RequestListener;
+};
+
+type Handler = (req: IncomingMessage, res: ServerResponse, next: () => void) => void;
+
+/** The API in this process: accounts and network from core, films from media. */
+async function startCore() {
+	// A path in a variable: these files are built, so TypeScript can't find them.
+	const path = new URL('../../core/dist/index.js', import.meta.url).href;
+	const module = (await import(path).catch((cause: unknown) => {
+		throw new Error(
+			'No API to serve. Build spilled/core, set SPILLED_API_ORIGIN to a running server, or set SPILLED_FIXTURES=1.',
+			{ cause }
+		);
+	})) as CoreModule;
+	module.loadEnvFiles();
+	const core = await module.createCore(module.optionsFromEnv());
+	// TODO: spilled/media goes into `services` once it is merged.
+	const handle = module.createPipeline({ core, services: [] });
+	setBackend({ handle, close: () => core.close() });
+	return {
+		listening: core.listening.bind(core),
+		clientIp: module.clientIpReader(module.trustedProxies()),
+		api: module.toNodeListener(async (request, clientIp) =>
+			compress(
+				request,
+				(await handle(request, clientIp)) ?? Response.json({ error: 'Not found.' }, { status: 404 })
+			)
+		)
+	};
+}
+
 export async function start({ port, host }: { port: number; host: string }) {
 	const { SPILLED_API_ORIGIN, SPILLED_FIXTURES } = process.env;
 	if (SPILLED_API_ORIGIN) setBackend((await import('./proxy.ts')).proxyTo(SPILLED_API_ORIGIN));
 	else if (SPILLED_FIXTURES) {
 		setBackend((await import('../fixtures/backend.ts')).fixtureBackend());
 	}
-	if (!getBackend()) {
-		throw new Error(
-			'No API to serve. spilled/core and spilled/media are not wired in yet: set SPILLED_API_ORIGIN to a running server, or SPILLED_FIXTURES=1.'
-		);
-	}
-	// A path in a variable: the build makes this file, so there are no types for it.
-	const built = new URL('../build/handler.js', import.meta.url).href;
-	const { handler } = (await import(built)) as {
-		handler(req: IncomingMessage, res: ServerResponse, next: () => void): void;
-	};
+	const core = getBackend() ? undefined : await startCore();
+	const { handler: pages } = (await import(
+		new URL('../build/handler.js', import.meta.url).href
+	)) as { handler: Handler };
 
 	const server = createServer((req, res) => {
-		// TODO(core): use its `clientIpReader` once merged, so visitors behind the tunnel
-		// don't all share one address.
-		const clientIp = req.socket.remoteAddress ?? '';
-		req.headers[ADDRESS] = clientIp;
+		const peer = req.socket.remoteAddress ?? '';
+		req.headers[ADDRESS] = core ? core.clientIp(peer, forwarded(req)) : peer;
 		req.headers['x-forwarded-proto'] ??= 'http';
-		const path = (req.url ?? '/').split('?')[0]!;
-		if (isBackendPath(path)) void api(req, res, clientIp);
-		else handler(req, res, () => res.writeHead(404).end());
+		// Without core, the page renderer hands these to the backend itself.
+		if (core && isBackendPath((req.url ?? '/').split('?')[0]!)) core.api(req, res);
+		else pages(req, res, () => res.writeHead(404).end());
 	});
 	// Longer than any proxy in front keeps a connection, so none is cut mid-request.
 	server.keepAliveTimeout = 75_000;
@@ -48,6 +83,7 @@ export async function start({ port, host }: { port: number; host: string }) {
 		server.once('error', reject);
 		server.listen(port, host, resolve);
 	});
+	core?.listening(server.address() as AddressInfo);
 	return {
 		server,
 		async close() {
@@ -58,26 +94,14 @@ export async function start({ port, host }: { port: number; host: string }) {
 	};
 }
 
-async function api(req: IncomingMessage, res: ServerResponse, clientIp: string) {
-	try {
-		const proto = String(req.headers['x-forwarded-proto']).split(',')[0];
-		const request = getRequest({
-			request: req,
-			response: res,
-			base: `${proto}://${req.headers.host ?? 'localhost'}`,
-			bodySizeLimit: 8 * 1024 * 1024
-		});
-		const answer = await getBackend()!.handle(request, clientIp);
-		const response = answer ?? Response.json({ error: 'Not found.' }, { status: 404 });
-		setResponse(res, await compress(request, response));
-	} catch (cause) {
-		if (res.destroyed) return;
-		if (res.headersSent) return res.destroy();
-		const bad = (cause as { status?: number }).status === 400;
-		if (!bad) console.error(cause);
-		res.writeHead(bad ? 400 : 500, { 'content-type': 'application/json' });
-		res.end(JSON.stringify({ error: bad ? 'That request is not valid.' : 'Something went wrong on the server.' }));
+/** The headers a proxy in front may name the visitor in. */
+function forwarded(req: IncomingMessage): Headers {
+	const headers = new Headers();
+	for (const name of ['cf-connecting-ip', 'x-forwarded-for']) {
+		const value = req.headers[name];
+		if (value) headers.set(name, String(value));
 	}
+	return headers;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
