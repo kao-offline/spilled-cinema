@@ -1,5 +1,5 @@
 import type { Attachment } from 'svelte/attachments';
-import { isStill } from './spring.ts';
+import { GRID, levelsOf } from './brightness.ts';
 
 export type Media = HTMLImageElement | HTMLVideoElement;
 
@@ -31,7 +31,6 @@ function darkAt(shade: Shade | undefined, height: number): number {
 	return dark;
 }
 
-const GRID = 16;
 /** In page order, so later ones cover earlier ones. */
 const backdrops = new Set<Backdrop>();
 
@@ -69,9 +68,8 @@ export function backdrop(layer = 0, shade?: Shade): Attachment<HTMLElement> {
 		const event = video ? 'loadeddata' : 'load';
 		media.addEventListener(event, measure);
 		if (isReady(media)) void measure();
-		// Reading a video frame back stalls the page, so never while something moves.
 		const timer = video
-			? setInterval(() => !media.paused && !document.hidden && isStill() && void measure(), 400)
+			? setInterval(() => !media.paused && !document.hidden && void measure(), 400)
 			: undefined;
 		return () => {
 			backdrops.delete(entry);
@@ -92,24 +90,24 @@ export const mediaSize = (media: Media): [number, number] =>
 		? [media.videoWidth, media.videoHeight]
 		: [media.naturalWidth, media.naturalHeight];
 
-let small: CanvasRenderingContext2D | null | undefined;
+let worker: Worker | undefined;
+let asked = 0;
+const answers = new Map<number, (levels: Float32Array | undefined) => void>();
 
 async function read(media: Media): Promise<Float32Array | undefined> {
-	if (small === undefined) {
-		const canvas = document.createElement('canvas');
-		canvas.width = canvas.height = GRID;
-		small = canvas.getContext('2d', { willReadFrequently: true });
-	}
-	if (!small) return;
 	try {
 		const cells = await createImageBitmap(media, { resizeWidth: GRID, resizeHeight: GRID });
-		small.drawImage(cells, 0, 0);
-		cells.close();
-		const { data } = small.getImageData(0, 0, GRID, GRID);
-		return Float32Array.from({ length: GRID * GRID }, (_, n) => {
-			const [r = 0, g = 0, b = 0] = data.subarray(n * 4, n * 4 + 3);
-			return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-		});
+		if (typeof OffscreenCanvas !== 'function') return levelsOf(cells);
+		if (!worker) {
+			worker = new Worker(new URL('./brightness.worker.ts', import.meta.url), { type: 'module' });
+			worker.onmessage = ({ data: [id, levels] }: MessageEvent<[number, Float32Array | undefined]>) => {
+				answers.get(id)?.(levels);
+				answers.delete(id);
+			};
+		}
+		const id = ++asked;
+		worker.postMessage([id, cells], [cells]);
+		return await new Promise((done) => answers.set(id, done));
 	} catch {
 		// Its host doesn't let us look.
 		return;
