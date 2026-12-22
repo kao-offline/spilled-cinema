@@ -70,10 +70,18 @@ if (process.argv[2] === "server") {
   await measure("GET state right after a change, brotli", async () => (await save(), send("GET", state, undefined, { "accept-encoding": "br" })), 100);
   await measure("POST login", () => send("POST", "/api/login", { login: "bench", password: "bench password" }), 20);
 
+  console.log(`Memory after that: ${Math.round((await memory()) / 1048576)} MB`);
   const start = performance.now();
+  await Promise.all(
+    Array.from({ length: 64 }, async () => {
+      for (let i = 0; i < 200; i++) await send("GET", "/api/session");
+    }),
+  );
+  console.log(`64 visitors at once: ${Math.round((64 * 200 * 1000) / (performance.now() - start))} requests a second`);
   await Promise.all(Array.from({ length: 5000 }, () => send("GET", "/api/session")));
-  console.log(`5000 sessions at once: ${Math.round(5_000_000 / (performance.now() - start))} requests a second`);
-  console.log(`Memory afterwards: ${(await memory()) / 1048576 | 0} MB`);
+  console.log(`Memory after 5000 at once: ${Math.round((await memory()) / 1048576)} MB`);
+  await new Promise((resolve) => setTimeout(resolve, 10_000));
+  console.log(`Ten seconds later: ${Math.round((await memory()) / 1048576)} MB`);
   server.kill();
   await new Promise((resolve) => server.once("exit", resolve));
   rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
