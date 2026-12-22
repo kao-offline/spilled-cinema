@@ -1,5 +1,6 @@
 /** Small helpers around web-standard requests and responses. */
 import { isIP } from "node:net";
+import type { Readable } from "node:stream";
 import type { Json, JsonObject, RequestContext } from "./types.ts";
 
 /** Thrown by handlers; becomes a `{ "error": … }` answer. */
@@ -36,6 +37,41 @@ export function errorResponse(error: unknown): Response {
   if (error instanceof HttpError) return failure(error.status, error.message, {}, error.headers);
   console.error(error);
   return failure(500, "Something went wrong on the server.");
+}
+
+/**
+ * A Node stream as a web stream. Node's own `Readable.toWeb` throws outside of
+ * any handler when data arrives after the reader left, which ends the process.
+ */
+export function webStream(source: Readable, cancel = () => void source.destroy()): ReadableStream<Uint8Array> {
+  let started = false;
+  let open = true;
+  const finish = (last: () => void) => {
+    if (open) last();
+    open = false;
+  };
+  return new ReadableStream<Uint8Array>(
+    {
+      // Nothing is read before somebody asks for it.
+      pull(controller) {
+        if (started) return void source.resume();
+        started = true;
+        source.on("data", (chunk: Uint8Array) => {
+          if (!open) return;
+          source.pause();
+          controller.enqueue(chunk);
+        });
+        source.on("end", () => finish(() => controller.close()));
+        source.on("error", (error) => finish(() => controller.error(error)));
+        source.on("close", () => finish(() => controller.error(new Error("The stream broke off."))));
+      },
+      cancel() {
+        open = false;
+        cancel();
+      },
+    },
+    { highWaterMark: 0 },
+  );
 }
 
 export async function readBody(request: Request, limit: number): Promise<Buffer<ArrayBuffer>> {

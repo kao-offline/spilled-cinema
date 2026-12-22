@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { createServer, request } from "node:http";
+import { Agent, createServer, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { readBody } from "../src/http.ts";
 import { clientIpReader, loadEnvFiles, optionsFromEnv, toNodeListener } from "../src/index.ts";
 import { cleanup, tempDir } from "./helpers.ts";
 
@@ -93,6 +94,33 @@ test("an answer that breaks off is cut, not finished", async (t) => {
     );
   });
   await assert.rejects(async () => (await fetch(`http://127.0.0.1:${port}/`)).arrayBuffer());
+});
+
+test("uploads nobody wants are dropped, and the connection stays usable", async (t) => {
+  const port = await serve(t, async (req) => {
+    if (req.url.endsWith("/unread")) return new Response("no", { status: 401 });
+    return readBody(req, 100_000).then(
+      (body) => new Response(String(body.length)),
+      () => new Response("too large", { status: 413 }),
+    );
+  });
+  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+  cleanup(t, () => agent.destroy());
+  const send = (path: string, chunks: number) =>
+    new Promise<[number, string]>((resolve, reject) => {
+      const req = request({ port, host: "127.0.0.1", path, method: "POST", agent }, (res) => {
+        let text = "";
+        res.on("data", (chunk) => (text += chunk)).on("end", () => resolve([res.statusCode!, text]));
+      });
+      req.on("error", reject);
+      // No length up front, and more on the way after the answer is decided.
+      const next = (left: number) => (left ? req.write(Buffer.alloc(40_000), () => setTimeout(next, 5, left - 1)) : req.end());
+      next(chunks);
+    });
+  assert.deepEqual(await send("/", 2), [200, "80000"]);
+  assert.deepEqual(await send("/", 20), [413, "too large"]);
+  assert.deepEqual(await send("/unread", 20), [401, "no"]);
+  assert.deepEqual(await send("/", 1), [200, "40000"]);
 });
 
 test("settings from the environment and its files", (t) => {

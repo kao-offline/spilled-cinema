@@ -1,8 +1,7 @@
 /** Runs a `(Request) => Response` function behind Node's HTTP server. */
 import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
 import { BlockList, isIP } from "node:net";
-import { Readable } from "node:stream";
-import { failure } from "./http.ts";
+import { failure, webStream } from "./http.ts";
 
 type Fetch = (request: Request, clientIp: string) => Promise<Response>;
 
@@ -86,7 +85,8 @@ function toRequest(req: IncomingMessage, res: ServerResponse): Request | null {
   });
   const init: RequestInit & { duplex?: "half" } = { method, headers, signal: abort.signal };
   if (method !== "GET" && method !== "HEAD") {
-    init.body = Readable.toWeb(req) as ReadableStream<Uint8Array>;
+    // Destroying `req` would take the answer down with it.
+    init.body = webStream(req, () => void req.resume());
     init.duplex = "half";
   }
   const scheme = "encrypted" in req.socket && req.socket.encrypted ? "https" : "http";
