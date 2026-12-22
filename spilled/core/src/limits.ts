@@ -3,9 +3,14 @@ import { ipKey } from "./http.ts";
 
 const MAX_TRACKED = 10_000;
 
-/** After 5 failures from one address, sign-in waits out the minute. */
-export class LoginLimiter {
+/** After `max` attempts from one address, more wait out the minute. */
+export class AttemptLimiter {
+  #max: number;
   #attempts = new Map<string, { since: number; count: number }>();
+
+  constructor(max = 5) {
+    this.#max = max;
+  }
 
   /**
    * Counts an attempt before the password is checked, so many guesses sent at
@@ -20,7 +25,7 @@ export class LoginLimiter {
       entry = { since: now, count: 0 };
       this.#attempts.set(key, entry);
     }
-    if (entry.count >= 5) return false;
+    if (entry.count >= this.#max) return false;
     entry.count++;
     return true;
   }
