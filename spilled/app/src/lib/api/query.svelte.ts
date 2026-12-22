@@ -11,6 +11,8 @@ export class Query<T> {
 	at = 0;
 	/** Settles, never rejects, once there is something to show: data or an error. */
 	ready: Promise<void>;
+	/** Settles when the copy on this device was looked up. */
+	restored: Promise<void> | undefined;
 	#settle!: () => void;
 
 	constructor(path: string) {
@@ -79,9 +81,9 @@ export class QueryCache {
 			if (this.#entries.size > KEEP_IN_MEMORY) {
 				this.#entries.delete(this.#entries.keys().next().value!);
 			}
-			if (this.#disk && options.persist) void this.#restore(query);
+			if (this.#disk && options.persist) query.restored = this.#restore(query);
 		}
-		if (query.data === undefined || Date.now() - query.at > (options.maxAge ?? 0)) {
+		if (query.data === undefined || Date.now() - query.at >= (options.maxAge ?? 0)) {
 			void this.refresh(query, options);
 		}
 		return query;
@@ -98,26 +100,29 @@ export class QueryCache {
 		if (running) return running;
 		const generation = this.#generation;
 		query.loading = true;
-		const task = request<T>(options.fetch ?? this.#fetch, query.path)
-			.then(
-				(data) => {
-					if (generation !== this.#generation) return;
-					query.set(data, Date.now());
-					if (this.#disk && options.persist) {
-						void disk.write('responses', query.path, { at: query.at, data } satisfies Stored);
-					}
-				},
-				(cause: unknown) => {
-					if (generation !== this.#generation) return;
-					const error = cause instanceof ApiError ? cause : new ApiError(0, {});
-					query.fail(error);
-					if (error.status === 401 || error.setup) this.onunauthorized?.(error);
+		// Runs before anyone hears of the answer, so whoever then asks again gets a new one.
+		const done = () => {
+			query.loading = false;
+			if (this.#inflight.get(query.path) === task) this.#inflight.delete(query.path);
+			return generation === this.#generation;
+		};
+		const task: Promise<void> = request<T>(options.fetch ?? this.#fetch, query.path).then(
+			(data) => {
+				if (!done()) return;
+				query.set(data, Date.now());
+				if (this.#disk && options.persist) {
+					void disk.write('responses', query.path, { at: query.at, data } satisfies Stored);
 				}
-			)
-			.finally(() => {
-				query.loading = false;
-				if (this.#inflight.get(query.path) === task) this.#inflight.delete(query.path);
-			});
+			},
+			async (cause: unknown) => {
+				// Without a connection this fails before the device's copy is read.
+				await query.restored;
+				if (!done()) return;
+				const error = cause instanceof ApiError ? cause : new ApiError(0, {});
+				query.fail(error);
+				if (error.status === 401 || error.setup) this.onunauthorized?.(error);
+			}
+		);
 		this.#inflight.set(query.path, task);
 		return task;
 	}

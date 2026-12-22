@@ -14,6 +14,7 @@ import type {
 	FeedPage,
 	Kind,
 	Language,
+	Passkey,
 	Peer,
 	Person,
 	Play,
@@ -61,6 +62,7 @@ class Reads {
 	status = () => this.#get<Status>('/api/status', { maxAge: MINUTE });
 	providers = () => this.#get<Provider[]>('/api/providers', { maxAge: HOUR, persist: true });
 	profiles = () => this.#get<Profile[]>('/api/profiles', { maxAge: MINUTE, persist: true });
+	passkeys = () => this.#get<Passkey[]>('/api/passkey/credentials', {});
 	feeds = () => this.#get<Feed[]>('/api/feeds', { maxAge: 5 * MINUTE, persist: true });
 	feed = (provider: string, feed: string, page = 1) =>
 		this.#get<FeedPage>(`/api/feeds/${enc(provider)}/${enc(feed)}?page=${page}`, {
@@ -138,6 +140,8 @@ export const actions = {
 		send<Account>('POST', '/api/setup', { login, password, displayName }),
 	changePassword: (password: string, current?: string) =>
 		send('POST', '/api/account/password', { current, password }),
+
+	removePasskey: (id: string) => send('DELETE', `/api/passkey/credentials/${enc(id)}`),
 
 	createProfile: (name: string) => send<Profile>('POST', '/api/profiles', { name }),
 	deleteProfile: (id: string) => send('DELETE', `/api/profiles/${enc(id)}`),

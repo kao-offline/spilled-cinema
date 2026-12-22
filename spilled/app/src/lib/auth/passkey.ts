@@ -97,8 +97,9 @@ export class PasskeySignIn {
 				authenticatorData: toBase64Url(answer.authenticatorData),
 				signature: toBase64Url(answer.signature)
 			});
-		} finally {
+		} catch (cause) {
 			this.prepare();
+			throw cause;
 		}
 	}
 }

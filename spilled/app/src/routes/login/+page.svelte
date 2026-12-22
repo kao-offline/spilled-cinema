@@ -87,10 +87,3 @@
 	{/if}
 	{#if problem}<p role="alert">{problem}</p>{/if}
 </main>
-
-<style>
-	/* Below 16px an iPhone zooms the page when the field gets focus. */
-	input {
-		font-size: 16px;
-	}
-</style>

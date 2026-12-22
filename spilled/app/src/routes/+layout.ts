@@ -27,8 +27,11 @@ export const load: LayoutLoad = async ({ fetch, url, route, untrack }) => {
 	await settle([session], { budget: SESSION_BUDGET });
 	const elsewhere = gate(session.data, url);
 	if (elsewhere) redirect(307, elsewhere);
+	const allowed = session.data?.account || session.data?.guest;
+	const providers = allowed ? reads(fetch).providers() : undefined;
+	if (providers) await settle([providers]);
 	await seeded;
-	return { session, vault: tab };
+	return { session, providers, vault: tab };
 
 	async function seedVault() {
 		const signal = browser ? undefined : AbortSignal.timeout(SEED_BUDGET);

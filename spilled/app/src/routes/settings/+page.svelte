@@ -31,6 +31,21 @@
 	};
 	const text = (values: FormData, name: string) => String(values.get(name) ?? '');
 
+	const refreshPasskeys = () => data.passkeys && tabCache().refresh(data.passkeys);
+	const createPasskey = () =>
+		run(
+			async () => {
+				await addPasskey(deviceLabel());
+				await refreshPasskeys();
+			},
+			'Passkey added.',
+			passkeyMessage
+		);
+	const removePasskey = (id: string) =>
+		run(async () => {
+			await actions.removePasskey(id);
+			await refreshPasskeys();
+		}, 'Passkey removed.');
 	const changePassword = form((values, element) =>
 		run(async () => {
 			await actions.changePassword(text(values, 'new'), text(values, 'current') || undefined);
@@ -97,11 +112,16 @@
 		<section>
 			<h2>{account.displayName}</h2>
 			<button type="button" onclick={signOut}>Sign out</button>
-			<button
-				type="button"
-				onclick={() => run(() => addPasskey(deviceLabel()), 'Passkey added.', passkeyMessage)}
-				>Add a passkey</button
-			>
+			<h3>Passkeys</h3>
+			<ul>
+				{#each data.passkeys?.data ?? [] as passkey (passkey.id)}
+					<li>
+						{passkey.label}
+						<button type="button" onclick={() => removePasskey(passkey.id)}>Remove</button>
+					</li>
+				{/each}
+			</ul>
+			<button type="button" onclick={createPasskey}>Add a passkey</button>
 			<form onsubmit={changePassword}>
 				<input type="hidden" name="username" autocomplete="username" value={account.login} />
 				{#if account.hasPassword}
@@ -187,9 +207,3 @@
 
 	<p><a href="/support">Help</a> {data.status.data ? `Version ${data.status.data.version}` : ''}</p>
 </main>
-
-<style>
-	input {
-		font-size: 16px;
-	}
-</style>

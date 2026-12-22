@@ -44,8 +44,11 @@ function storage(): Storage | undefined {
 
 export const vault = (): Vault => tabVault ?? new Vault();
 
-/** Opens the right vault for whoever is signed in. */
-export async function openVault(session: Session): Promise<void> {
+/**
+ * Opens the right vault for whoever is signed in. When that just changed, the profile of
+ * the last visit may be somebody else's, so nothing of it shows before the list agrees.
+ */
+export async function openVault(session: Session, { changed = false } = {}): Promise<void> {
 	if (!tabVault) return;
 	if (!session.account) {
 		if (session.guest) tabVault.openGuest();
@@ -53,14 +56,19 @@ export async function openVault(session: Session): Promise<void> {
 	}
 	const saved = getProfileId();
 	// The usual case: the profile chosen last time. Don't wait for the list.
-	if (saved) {
+	if (saved && !changed) {
 		setProfileId(saved);
 		void tabVault.open(saved);
 	}
 	const profiles = reads().profiles();
 	await tabCache().refresh(profiles, { persist: true });
 	const list = profiles.data;
-	if (!list || list.some((p) => p.id === saved)) return;
+	if (!list) return;
+	const mine = list.find((p) => p.id === saved);
+	if (mine) {
+		if (changed) chooseProfile(mine);
+		return;
+	}
 	if (saved) await forgetProfile();
 	if (list.length === 1) chooseProfile(list[0]!);
 	else if (list.length > 1) await goto('/profiles');
@@ -82,7 +90,7 @@ export async function signedIn(_account: Account, next: string): Promise<void> {
 	await tabCache().clear();
 	const session = reads().session();
 	await session.ready;
-	if (session.data) await openVault(session.data);
+	if (session.data) await openVault(session.data, { changed: true });
 	// `openVault` may have gone to the profile picker.
 	if (location.pathname !== '/profiles') await goto(next, { replace: true, refreshAll: true });
 }

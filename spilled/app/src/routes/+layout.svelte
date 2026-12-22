@@ -14,6 +14,8 @@
 
 	onMount(() => {
 		markHydrated();
+		// The tests and the speed check wait for this.
+		performance.mark('spilled:ready');
 		const cache = tabCache();
 		cache.tidy();
 
@@ -68,8 +70,9 @@
 	<header>
 		<nav aria-label="Main">
 			<a href="/">Home</a>
-			<a href="/source/svetserialu">SvetSerialu</a>
-			<a href="/source/bombuj">Bombuj</a>
+			{#each data.providers?.data ?? [] as provider (provider.id)}
+				<a href={`/source/${provider.id}`}>{provider.label}</a>
+			{/each}
 			<a href="/explore">Explore</a>
 			<a href="/library">Vault</a>
 			<a href="/favorites">Favorites</a>
@@ -88,3 +91,15 @@
 {@render children()}
 
 <div role="status" aria-live="polite">{notices.current?.text ?? ''}</div>
+
+<style>
+	/* Below 16px an iPhone zooms the page when a field gets focus. */
+	:global(input, select, textarea) {
+		font-size: 16px;
+	}
+	/* The size attributes only reserve the right shape. */
+	:global(img) {
+		max-width: 100%;
+		height: auto;
+	}
+</style>

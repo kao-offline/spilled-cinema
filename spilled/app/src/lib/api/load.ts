@@ -14,15 +14,20 @@ export function markHydrated(): void {
 	hydrated = true;
 }
 
+/**
+ * The answers the server put into this page. Read before anything loads, because
+ * SvelteKit takes each one out of the page when it is first asked for.
+ */
+const inlined = new Set(
+	browser
+		? [...document.querySelectorAll<HTMLElement>('script[data-sveltekit-fetched]')].map(
+				(script) => script.dataset.url
+			)
+		: []
+);
+
 /** Whether the server put its answer for `path` into the page we are taking over. */
-export function cameWithPage(path: string): boolean {
-	return (
-		!hydrated &&
-		document.querySelector(
-			`script[data-sveltekit-fetched][data-url="${CSS.escape(path)}"]`
-		) !== null
-	);
-}
+export const cameWithPage = (path: string) => !hydrated && inlined.has(path);
 
 /**
  * Decides whether a `load` waits for its data.

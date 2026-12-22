@@ -50,9 +50,3 @@
 	</form>
 	{#if problem}<p role="alert">{problem}</p>{/if}
 </main>
-
-<style>
-	input {
-		font-size: 16px;
-	}
-</style>

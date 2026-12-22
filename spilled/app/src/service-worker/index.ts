@@ -15,7 +15,8 @@ const SHELL = '/shell';
 const PATIENCE = 8000;
 
 const scripts = immutable.map((file) => `/${file.path}`);
-const files = [SHELL, '/manifest.webmanifest', ...assets.map((file) => `/${file.path}`)];
+// Each file once: the cache refuses a list with doubles.
+const files = [SHELL, ...assets.map((file) => `/${file.path}`)];
 const known = new Set(scripts);
 
 type Router = { addRoutes?(rules: unknown): Promise<void> };
