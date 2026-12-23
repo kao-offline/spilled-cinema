@@ -6,6 +6,16 @@ let context: Context | null | undefined;
 const canvas = () =>
 	typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(GRID, GRID) : document.createElement('canvas');
 
+/**
+ * A picture the page already shows, so this comes from the browser's cache. Made from the
+ * file and not from the element, because that would decode it on the page's own thread.
+ */
+export async function pictureAt(url: string, options: ImageBitmapOptions): Promise<ImageBitmap> {
+	const file = await fetch(url, { cache: 'force-cache' });
+	return createImageBitmap(await file.blob(), options);
+}
+export const CELLS = { resizeWidth: GRID, resizeHeight: GRID } satisfies ImageBitmapOptions;
+
 /** The brightness of a picture that is already GRID cells wide and high, sRGB 0-1. */
 export function levelsOf(cells: ImageBitmap): Float32Array | undefined {
 	context ??= canvas().getContext('2d', { willReadFrequently: true }) as Context | null;

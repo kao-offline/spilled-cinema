@@ -1,4 +1,18 @@
-import { MAX_STOPS, covered, isMedia, isReady, mediaSize, placedBackdrops, shows, type Media, type Shade } from './backdrop.ts';
+import {
+	MAX_STOPS,
+	covered,
+	isMedia,
+	isOpening,
+	isReady,
+	mediaSize,
+	placedBackdrops,
+	shows,
+	watchLayers,
+	whenOpen,
+	type Media,
+	type Shade
+} from './backdrop.ts';
+import { pictureAt } from './brightness.ts';
 import type { Lens } from './lens.ts';
 import { optics } from './material.ts';
 import { animate } from './spring.ts';
@@ -115,6 +129,7 @@ class Renderer {
 	private uniforms = {} as Record<Uniform, WebGLUniformLocation | null>;
 	private textures = new WeakMap<Element, Texture>();
 	private quietSince = 0;
+	private unwatch: () => void;
 
 	constructor() {
 		const gl = this.canvas.getContext('webgl2', {
@@ -139,6 +154,7 @@ class Renderer {
 		addEventListener('resize', this.wake);
 		document.addEventListener('play', this.wake, true);
 		document.addEventListener('load', this.wake, true);
+		this.unwatch = watchLayers(this.wake);
 	}
 
 	/** Asking too early stops the page until the graphics driver is done, up to a second. */
@@ -159,6 +175,7 @@ class Renderer {
 	}
 
 	destroy() {
+		this.unwatch();
 		removeEventListener('scroll', this.wake, true);
 		removeEventListener('resize', this.wake);
 		document.removeEventListener('play', this.wake, true);
@@ -174,6 +191,10 @@ class Renderer {
 	/** Keeps looking for a moment after the last change, then sleeps. */
 	private step = (_: number, now: number) => {
 		if (!this.pieces.size) return false;
+		// The simple look is enough while a layer flies past, and leaves the time to the layer.
+		const resting = isOpening();
+		for (const { canvas } of this.pieces) canvas.style.opacity = resting ? '0' : '';
+		if (resting) return false;
 		if (this.draw() || !this.quietSince) this.quietSince = now;
 		if (now - this.quietSince < 300) return true;
 		if ([...this.pieces].some(({ loose }) => loose)) this.draw(true);
@@ -188,7 +209,7 @@ class Renderer {
 			const under = media.filter(
 				({ media, box }) =>
 					box.left < at.right && box.right > at.left && box.top < at.bottom && box.bottom > at.top
-			).filter(({ layer }) => shows(layer, at));
+			).filter(({ layer }) => shows(layer));
 			const top = Math.max(...under.map(({ layer }) => layer));
 			const seen = under.flatMap(({ media, box, layer, shade }) =>
 				layer === top && isMedia(media) && isReady(media) ? [{ media, box, shade }] : []
@@ -196,6 +217,7 @@ class Renderer {
 			const state = [piece.width, piece.height, piece.radius, piece.frost, at.x, at.y, at.width]
 				.concat(seen.flatMap(({ media, box }) => [box.x, box.y, box.width, box.height, time(media)]))
 				.concat(seen.map(({ media }) => Number(this.upload(media))))
+				.concat(seen.flatMap(({ shade }) => shade?.flat() ?? []))
 				.join();
 			if (state === piece.drawn && !(fit && piece.loose)) continue;
 			piece.drawn = state;
@@ -289,10 +311,10 @@ class Renderer {
 			}
 			return entry.ready;
 		}
-		// Decoding and shrinking happen off the main thread.
 		const width = Math.min(media.naturalWidth, MAX_TEXTURE);
-		createImageBitmap(media, { resizeWidth: width, resizeQuality: 'medium' })
-			.then((bitmap) => {
+		pictureAt(from, { resizeWidth: width, resizeQuality: 'medium' })
+			.then(async (bitmap) => {
+				await whenOpen();
 				send(bitmap);
 				bitmap.close();
 				entry.ready = true;
@@ -329,7 +351,7 @@ export async function shaderLens(surface: HTMLElement): Promise<Lens> {
 	// The last piece may have gone meanwhile, and the renderer with it.
 	if (renderer !== shared) return shaderLens(surface);
 	const canvas = document.createElement('canvas');
-	canvas.style.cssText = 'position:absolute;top:0;left:0';
+	canvas.style.cssText = 'position:absolute;top:0;left:0;transition:opacity 0.15s';
 	const piece: Piece = {
 		surface,
 		canvas,

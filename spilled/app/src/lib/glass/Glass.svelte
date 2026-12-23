@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import type { HTMLAttributes } from 'svelte/elements';
 	import { watchBrightness } from './backdrop.ts';
@@ -90,7 +90,9 @@
 		let gone = false;
 		void (async () => {
 			try {
-				// Until then the simple look moves, which is cheaper to start.
+				// Until then the simple look moves, which is cheaper. What moves a new piece is
+				// started by its parent, so right after this.
+				await tick();
 				await whenStill();
 				if (gone) return;
 				const made =

@@ -1,5 +1,5 @@
 import type { Attachment } from 'svelte/attachments';
-import { GRID, levelsOf } from './brightness.ts';
+import { CELLS, GRID, levelsOf, pictureAt } from './brightness.ts';
 import { isStill } from './spring.ts';
 
 export type Media = HTMLImageElement | HTMLVideoElement;
@@ -9,8 +9,8 @@ export interface Backdrop {
 	media: Media | HTMLElement;
 	/** Of the pieces under a glass, only those of the highest layer show. */
 	layer: number;
-	/** The dark drawn over it for its text. Glass has to know, as it sees both together. */
-	shade?: Shade;
+	/** The dark drawn over it for its text. Glass has to know, as it sees both together. A function when it changes. */
+	shade?: Shade | (() => Shade);
 	/** Brightness of each cell, sRGB 0-1. */
 	grid?: Float32Array;
 }
@@ -35,26 +35,46 @@ function darkAt(shade: Shade | undefined, height: number): number {
 /** In page order, so later ones cover earlier ones. */
 const backdrops = new Set<Backdrop>();
 
-type Edges = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>;
-const openings = new Map<number, Edges>();
+/** Layers on their way over the page, and whether they cover it by now. */
+const opening = new Map<number, boolean>();
+const layerWatchers = new Set<() => void>();
 
-/** While a layer is still growing over the page, only what is inside `edges` shows. */
-export function openLayer(layer: number, edges?: Edges) {
-	if (edges) openings.set(layer, edges);
-	else openings.delete(layer);
+/** Call while a layer comes or goes, and without `covers` once it is there. */
+export function openLayer(layer: number, covers?: boolean) {
+	if (opening.get(layer) === covers) return;
+	if (covers === undefined) opening.delete(layer);
+	else opening.set(layer, covers);
+	for (const tell of layerWatchers) tell();
 }
 
-/** Whether a layer has reached the middle of this box. */
-export function shows(layer: number, box: DOMRect): boolean {
-	const edges = openings.get(layer);
-	if (!edges) return true;
-	const x = box.left + box.width / 2;
-	const y = box.top + box.height / 2;
-	return x > edges.left && x < edges.right && y > edges.top && y < edges.bottom;
+/** Tells when a layer sets off, gets half way, and arrives. */
+export function watchLayers(tell: () => void): () => void {
+	layerWatchers.add(tell);
+	return () => layerWatchers.delete(tell);
 }
 
-/** Lets glass know what is under it: how bright it is, and the picture itself for the shader. */
-export function backdrop(layer = 0, shade?: Shade): Attachment<HTMLElement> {
+/** Whether glass sees this layer already. */
+export const shows = (layer: number) => opening.get(layer) ?? true;
+
+export const isOpening = () => opening.size > 0;
+
+/** Waits until no layer is on its way, for work that would cost it a frame. */
+export const whenOpen = () =>
+	new Promise<void>((done) => {
+		if (!isOpening()) return done();
+		const stop = watchLayers(() => {
+			if (isOpening()) return;
+			stop();
+			done();
+		});
+	});
+
+/**
+ * Lets glass know what is under it: how bright it is, and the picture itself for the shader.
+ * A picture from another host needs `crossorigin`, or the browser keeps a copy that no script
+ * may read. (TMDB only allows it when asked, and doesn't say that it depends on that.)
+ */
+export function backdrop(layer = 0, shade?: Backdrop['shade']): Attachment<HTMLElement> {
 	return (media) => {
 		const entry: Backdrop = { media, layer, shade };
 		backdrops.add(entry);
@@ -96,20 +116,38 @@ let worker: Worker | undefined;
 let asked = 0;
 const answers = new Map<number, (levels: Float32Array | undefined) => void>();
 
+function inWorker(seen: ImageBitmap | string): Promise<Float32Array | undefined> {
+	if (!worker) {
+		worker = new Worker(new URL('./brightness.worker.ts', import.meta.url), { type: 'module' });
+		worker.onmessage = ({ data: [id, levels] }: MessageEvent<[number, Float32Array | undefined]>) => {
+			answers.get(id)?.(levels);
+			answers.delete(id);
+		};
+	}
+	const id = ++asked;
+	worker.postMessage([id, seen], typeof seen === 'string' ? [] : [seen]);
+	return new Promise((done) => answers.set(id, done));
+}
+
+/** Pictures by address: the same poster is often on several screens. */
+const known = new Map<string, Float32Array>();
+const KEEP = 400;
+
 async function read(media: Media): Promise<Float32Array | undefined> {
+	const canWork = typeof OffscreenCanvas === 'function';
 	try {
-		const cells = await createImageBitmap(media, { resizeWidth: GRID, resizeHeight: GRID });
-		if (typeof OffscreenCanvas !== 'function') return levelsOf(cells);
-		if (!worker) {
-			worker = new Worker(new URL('./brightness.worker.ts', import.meta.url), { type: 'module' });
-			worker.onmessage = ({ data: [id, levels] }: MessageEvent<[number, Float32Array | undefined]>) => {
-				answers.get(id)?.(levels);
-				answers.delete(id);
-			};
+		if (media instanceof HTMLVideoElement) {
+			const cells = await createImageBitmap(media, CELLS);
+			return canWork ? await inWorker(cells) : levelsOf(cells);
 		}
-		const id = ++asked;
-		worker.postMessage([id, cells], [cells]);
-		return await new Promise((done) => answers.set(id, done));
+		const url = media.currentSrc;
+		const before = known.get(url);
+		if (before) return before;
+		const levels = canWork ? await inWorker(url) : levelsOf(await pictureAt(url, CELLS));
+		if (!levels) return;
+		if (known.size >= KEEP) known.delete(known.keys().next().value!);
+		known.set(url, levels);
+		return levels;
 	} catch {
 		// Its host doesn't let us look.
 		return;
@@ -129,6 +167,7 @@ const PAGE = 0.05;
 const UNKNOWN = 0.75;
 
 interface Placed extends Backdrop {
+	shade?: Shade;
 	box: DOMRect;
 }
 
@@ -136,7 +175,7 @@ interface Placed extends Backdrop {
 function brightnessUnder(box: DOMRect, placed: Placed[]): number {
 	const under = placed.filter(
 		({ box: b, layer }) =>
-			b.left < box.right && b.right > box.left && b.top < box.bottom && b.bottom > box.top && shows(layer, box)
+			b.left < box.right && b.right > box.left && b.top < box.bottom && b.bottom > box.top && shows(layer)
 	);
 	const top = Math.max(...under.map(({ layer }) => layer));
 	const levels: number[] = [];
@@ -189,7 +228,8 @@ export function placedBackdrops(): Placed[] {
 	const placed: Placed[] = [];
 	for (const entry of backdrops) {
 		const box = entry.media.getBoundingClientRect();
-		if (onScreen(box)) placed.push({ ...entry, box });
+		const { shade } = entry;
+		if (onScreen(box)) placed.push({ ...entry, shade: typeof shade === 'function' ? shade() : shade, box });
 	}
 	return placed;
 }
