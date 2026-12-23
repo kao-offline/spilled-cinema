@@ -1,6 +1,6 @@
 <script lang="ts">
 	import '#lib/design/theme.css';
-	import { afterNavigate, beforeNavigate, goto, onNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto, onNavigate, refreshAll } from '$app/navigation';
 	import { navigating, page, updated } from '$app/state';
 	import { onMount } from 'svelte';
 	import { markHydrated } from '#lib/api/load.ts';
@@ -10,7 +10,7 @@
 	import { isTv } from '#lib/design/size.ts';
 	import { DESKTOP_FROM } from '#lib/design/theme.ts';
 	import { quality } from '#lib/glass/quality.svelte.ts';
-	import { animate, reducedMotion } from '#lib/glass/spring.ts';
+	import { animate } from '#lib/glass/spring.ts';
 	import { Here } from '#lib/here.svelte.ts';
 	import { prefetchOnIntent } from '#lib/prefetch.ts';
 	import { getPref } from '#lib/prefs.ts';
@@ -86,7 +86,11 @@
 			const next = gate(data.session.data, new URL(location.href));
 			if (next) await goto(next);
 		};
-		void data.session.ready.then(() => data.session.data && openVault(data.session.data));
+		void data.session.ready.then(async () => {
+			if (data.session.data) void openVault(data.session.data);
+			// Without a connection the page came without a session, and so without the sources.
+			if (allowed && !data.providers) await refreshAll();
+		});
 
 		// A page restored or left in the background may never get another chance to save.
 		const leave = () => void data.vault.flush({ leaving: true });
@@ -156,25 +160,16 @@
 	// ------------------------------------------------------- from one page to the next
 
 	const step = (path: string | undefined) => DOCK.findIndex(({ href }) => href === path);
+	// Only a slide, in `Page`. A cross-fade by the browser holds the page back while it takes
+	// its pictures, on Safari for a second or more.
 	onNavigate((navigation) => {
-		const { from, to, type, shallow, complete } = navigation;
-		if (shallow || reducedMotion() || quality.level === 'solid') return;
+		const { from, to, type, shallow } = navigation;
+		if (shallow) return;
 		// Swiping back on an iPhone already shows the page coming.
-		if (type === 'popstate' && navigation.event.hasUAVisualTransition) return;
-		const [old, next] = [from?.url.pathname, to?.url.pathname];
-		if (old === next) return;
-		document.documentElement.dataset.way =
-			step(old) >= 0 && step(next) >= 0 ? 'beside' : type === 'popstate' && navigation.delta < 0 ? 'back' : 'deeper';
-		if (!document.startViewTransition) return;
-		return new Promise<void>((resolve) => {
-			const change = document.startViewTransition(async () => {
-				resolve();
-				await complete.catch(() => {});
-			});
-			// Another one may start before this one is done.
-			change.ready.catch(() => {});
-			change.finished.catch(() => {});
-		});
+		const shown = type === 'popstate' && navigation.event.hasUAVisualTransition;
+		const beside = step(from?.url.pathname) >= 0 && step(to?.url.pathname) >= 0;
+		const back = type === 'popstate' && navigation.delta < 0;
+		document.documentElement.dataset.way = shown ? 'none' : beside ? 'beside' : back ? 'back' : 'deeper';
 	});
 </script>
 

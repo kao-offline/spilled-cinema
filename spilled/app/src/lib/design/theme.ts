@@ -506,8 +506,6 @@ export const TIMES = {
 	turn: '900ms',
 	/** The wall behind signing in, from one end to the other. */
 	drift: '90s',
-	/** From one page to the next. */
-	page: '200ms',
 	ease: 'cubic-bezier(0.2, 0.8, 0.2, 1)'
 } as const;
 

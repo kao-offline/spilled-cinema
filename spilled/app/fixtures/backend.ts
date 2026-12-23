@@ -173,6 +173,9 @@ export function fixtureBackend(options: FixtureOptions = {}): Backend {
 			if (['providers', 'feeds', 'search', 'library'].includes(path[0]!)) return Response.json([]);
 			if (path[0] === 'titles') return problem(404, 'That title is not on this server any more.');
 		}
+		if (world.own && path[0] === 'titles' && path[1] === 'archive') {
+			return problem(404, 'That title is not on this server any more.');
+		}
 		switch (path[0]) {
 			case 'providers':
 				if (world.own) {

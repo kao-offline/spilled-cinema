@@ -9,6 +9,8 @@ async function control(page: Page, name: string) {
 }
 /** Opens one of the two sheets and gives its choices. */
 async function choices(page: Page, button: 'Audio' | 'Subtitles' | 'Playback settings', group: string) {
+	// One that is on its way out still has its choices.
+	await expect(page.locator('[role=dialog][inert]')).toHaveCount(0);
 	const close = page.getByRole('button', { name: 'Close' });
 	if (!(await close.count())) await (await control(page, button)).click();
 	return page.getByRole('radiogroup', { name: group }).getByRole('radio');
