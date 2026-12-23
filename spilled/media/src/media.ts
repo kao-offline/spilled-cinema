@@ -32,6 +32,7 @@ const EXACT = new Set([
 const UNDER = ["/api/tmdb/", "/api/person/", "/api/artwork/", "/api/titles/", "/media/"];
 const isMine = (path: string) =>
   EXACT.has(path) || UNDER.some((p) => path.startsWith(p)) || /^\/api\/(feeds|downloads)(\/|$)/.test(path);
+const RECENT_FEED = { id: "recent", title: "Recently added" };
 
 export function createMedia(options: MediaOptions): Media {
   mkdirSync(options.dataPath, { recursive: true });
@@ -84,7 +85,7 @@ export function createMedia(options: MediaOptions): Media {
       case "providers":
         return json(
           [
-            ...(roots.length && mine ? [{ id: "library", label: LABELS.library, playable: true }] : []),
+            ...(roots.length && mine ? [{ id: "library", label: LABELS.library, playable: true, feeds: [RECENT_FEED] }] : []),
             ...(tmdb.enabled ? [{ id: "tmdb", label: LABELS.tmdb, playable: false }] : []),
           ],
           { maxAge: 60 },
@@ -119,10 +120,12 @@ export function createMedia(options: MediaOptions): Media {
       case "feeds": {
         if (!rest.length) {
           const items = mine ? catalog.recent(1).items : [];
-          const rows = items.length ? [{ id: "library-recent", title: "Recently added", wide: false, items }] : [];
+          const rows = items.length ? [{ id: `library-${RECENT_FEED.id}`, title: RECENT_FEED.title, wide: false, items }] : [];
           return json(rows, { maxAge: 60 });
         }
-        if (!mine || rest.join("/") !== "library/recent") throw notAvailable("There is no such list on this server.");
+        if (!mine || rest.length !== 2 || rest[0] !== "library" || rest[1] !== RECENT_FEED.id) {
+          throw notAvailable("There is no such list on this server.");
+        }
         return json(catalog.recent(Math.max(1, Math.trunc(Number(query.get("page"))) || 1)), { maxAge: 60 });
       }
 

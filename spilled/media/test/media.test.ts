@@ -192,7 +192,10 @@ test("search, rows, people and matches", async (t) => {
 
   const [row] = await get("/api/feeds");
   assert.deepEqual(row.items.map((i: { slug: string }) => i.slug), ["heat-1995", "dark"], "newest first");
-  assert.equal((await get("/api/feeds/library/recent?page=1")).next, null);
+  const [library] = await get("/api/providers");
+  const [feed] = library.feeds;
+  assert.equal(feed.title, row.title);
+  assert.deepEqual(await get(`/api/feeds/${library.id}/${feed.id}?page=1`), { items: row.items, next: null });
   assert.equal((await get("/api/library")).length, 4);
 });
 
@@ -212,11 +215,15 @@ test("guests do not learn what is in your files", async (t) => {
   assert.deepEqual((await get("/api/providers", GUEST)).map((p: { id: string }) => p.id), ["tmdb"]);
   shared = true;
   assert.equal((await get("/api/search?q=heat", GUEST))[0].provider, "library");
+  const [library] = await get("/api/providers", GUEST);
+  assert.equal(library.feeds[0].id, "recent");
 });
 
 test("says clearly what is not available", async (t) => {
   const { get, send, restart } = await setup(t, { tmdb: {} });
-  assert.deepEqual(await get("/api/providers"), [{ id: "library", label: "Your files", playable: true }]);
+  assert.deepEqual(await get("/api/providers"), [
+    { id: "library", label: "Your files", playable: true, feeds: [{ id: "recent", title: "Recently added" }] },
+  ]);
   assert.deepEqual(await get("/api/discover"), { enabled: false, rails: [] });
   assert.deepEqual(await get("/api/downloads"), { ffmpeg: false, jobs: [] });
   assert.equal((await get("/api/titles/library/movie/heat-1995")).title, "Heat");
