@@ -205,6 +205,8 @@ class Renderer {
 		const media = placedBackdrops();
 		let changed = false;
 		for (const piece of this.pieces) {
+			// Not laid out yet. Safari throws over an empty canvas.
+			if (!piece.width || !piece.height) continue;
 			const at = piece.surface.getBoundingClientRect();
 			const under = media.filter(
 				({ media, box }) =>

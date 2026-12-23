@@ -54,11 +54,11 @@ test('opens without a connection, on any page seen before', async ({ page, conte
 	await context.setOffline(true);
 	await open(page, SHOW);
 	await expect(page.locator('h1')).toHaveText('Silent Harbour');
-	await page.getByRole('link', { name: 'Vault' }).click();
+	await page.goto('/library');
 	await expect(page).toHaveURL('/library');
-	await expect(page.getByRole('link', { name: /Silent Harbour/ })).toBeVisible();
+	await expect(page.getByRole('link', { name: /Silent Harbour, Series/ })).toBeVisible();
 	await page.goto('/');
-	await expect(page.getByRole('heading', { name: /New episodes/ })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Up Next' })).toBeVisible();
 	await context.setOffline(false);
 });
 
@@ -110,9 +110,10 @@ test('a video saved to the device plays without a connection', async ({ page, co
 	await page
 		.getByRole('listitem')
 		.filter({ hasText: 'Fixture film' })
-		.getByRole('button', { name: 'Save to this device' })
+		.getByRole('button', { name: /^More about/ })
 		.click();
-	const saved = page.getByLabel('On this device').getByRole('link', { name: 'Fixture film' });
+	await page.getByRole('button', { name: 'Save to this device' }).click();
+	const saved = page.getByRole('link', { name: /Fixture film.*On this device/ });
 	await expect(saved).toBeVisible();
 	await context.setOffline(true);
 	await open(page, '/downloads');
@@ -123,8 +124,10 @@ test('a video saved to the device plays without a connection', async ({ page, co
 		.toBeGreaterThan(0.2);
 	await context.setOffline(false);
 	await open(page, '/downloads');
-	await page.getByLabel('On this device').getByRole('button', { name: 'Remove' }).click();
-	await expect(page.getByLabel('On this device')).toHaveCount(0);
+	await expect(saved).toBeVisible();
+	await page.getByRole('button', { name: 'More about Fixture film' }).click();
+	await page.getByRole('button', { name: 'Remove from this device' }).click();
+	await expect(saved).toHaveCount(0);
 });
 
 test('a page never seen says there is no connection', async ({ page, context, world }) => {

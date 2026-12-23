@@ -84,8 +84,9 @@
 			if (!direction && !ok) return;
 			event.preventDefault();
 			event.stopPropagation();
-			if (direction) arrow(direction);
-			else void focusControls();
+			if (direction) return arrow(direction);
+			engine.toggle();
+			void focusControls();
 		};
 		// Before the player's own keys, where up and down are for the sound.
 		addEventListener('keydown', key, { capture: true });

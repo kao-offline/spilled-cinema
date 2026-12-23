@@ -14,12 +14,17 @@ test('a favourite shows at once and is taken back when the server refuses', asyn
 
 test('opening a title from a rail saves it, a shared link does not', async ({ page, world }) => {
 	await world.signIn();
+	const inMenu = async (name: string) => {
+		await page.getByRole('button', { name: 'More' }).click();
+		await expect(page.getByRole('button', { name })).toBeVisible();
+		await page.keyboard.press('Escape');
+	};
 	await open(page, `/title/files/series/${NEW_SHOW}`);
-	await expect(page.getByRole('button', { name: 'Add to vault' })).toBeVisible();
+	await inMenu('Add to vault');
 	await open(page, '/search?q=winter%20orchard');
 	await page.getByRole('link', { name: /Winter Orchard/ }).first().click();
-	await expect(page.getByRole('button', { name: 'Remove from vault' })).toBeVisible();
 	await expect(page).toHaveURL(/\/title\//);
+	await inMenu('Remove from vault');
 	await expect.poll(async () => (await world.seen('/list')).length).toBe(1);
 });
 
@@ -45,7 +50,7 @@ for (const how of ['hover', 'focus', 'touch'] as const) {
 test('a change made without a connection is sent later', async ({ page, context, world }) => {
 	await world.signIn();
 	await open(page, SHOW);
-	await expect(page.getByRole('button', { name: 'Remove from vault' })).toBeVisible();
+	await expect(page.getByRole('link', { name: /^Resume/ })).toBeVisible();
 	await context.setOffline(true);
 	await page.getByRole('button', { name: 'Favorite' }).click();
 	await page.waitForTimeout(500);

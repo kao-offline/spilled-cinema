@@ -13,11 +13,11 @@ test('a private server asks for a login, then goes where you were going', async 
 	await page.getByLabel('Password').fill(PASSWORD);
 	await page.getByLabel('Password').press('Enter');
 	await expect(page).toHaveURL(`${PRIVATE}/search?q=harbour`);
-	await expect(page.getByRole('link', { name: /Silent Harbour/ }).first()).toBeVisible();
+	await expect(page.getByRole('link', { name: /Silent Harbour, Series/ }).first()).toBeVisible();
 
 	// The session outlives the tab.
 	await open(page, PRIVATE);
-	await expect(page.getByRole('heading', { name: 'Up next for you' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Up Next' })).toBeVisible();
 });
 
 test('takes what a password manager filled in without telling the page', async ({ page, world }) => {
@@ -51,26 +51,26 @@ test('a new server is set up from the browser', async ({ page, world }) => {
 	await page.getByLabel('Password').fill('long enough');
 	await page.getByRole('button', { name: 'Create account' }).click();
 	await expect(page).toHaveURL(`${FRESH}/`);
-	await page.goto(`${FRESH}/settings`);
-	await expect(page.getByRole('heading', { name: 'Nela' })).toBeVisible();
+	await page.goto(`${FRESH}/account`);
+	await expect(page.getByText('Nela', { exact: true })).toBeVisible();
 });
 
 test("signing out leaves nothing for the next person", async ({ page, world }) => {
 	await world.signIn();
 	await open(page, '/library');
-	await expect(page.getByRole('link', { name: /Silent Harbour/ })).toBeVisible();
-	await open(page, '/settings');
+	await expect(page.getByRole('link', { name: /Silent Harbour, Series/ })).toBeVisible();
+	await open(page, '/account');
 	await page.getByRole('button', { name: 'Sign out' }).click();
 	await expect(page).toHaveURL('/');
-	await expect(page.getByRole('heading', { name: 'Up next for you' })).toHaveCount(0);
+	await expect(page.getByText('Nothing in Up Next yet')).toBeVisible();
 	await open(page, '/library');
-	await expect(page.getByRole('link', { name: /Silent Harbour/ })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: /Silent Harbour, Series/ })).toHaveCount(0);
 });
 
 test("a second account never sees the first one's titles", async ({ page, world }) => {
 	await world.signIn();
 	await open(page, '/');
-	await expect(page.getByRole('heading', { name: 'Up next for you' })).toBeVisible();
+	await expect.poll(async () => (await world.seen('profile-owner/state')).length).toBeGreaterThan(0);
 	await world.rule({ path: 'profile-member/state', delay: 1500 });
 	await world.signOut();
 	await open(page, '/login');
@@ -80,10 +80,8 @@ test("a second account never sees the first one's titles", async ({ page, world 
 	await expect(page).toHaveURL('/');
 	const profile = () => page.evaluate(() => document.cookie.match(/spilled_profile=([^;]*)/)?.[1]);
 	await expect.poll(profile).toBe('profile-member');
-	const asked = await world.seen('profile-owner/state');
 	const after = (await world.seen('/api/')).findLastIndex((s) => s.path === '/api/login');
 	const late = (await world.seen('/api/')).slice(after).filter((s) => s.path.includes('profile-owner'));
-	expect(asked.length).toBeGreaterThan(0);
 	expect(late).toEqual([]);
 });
 

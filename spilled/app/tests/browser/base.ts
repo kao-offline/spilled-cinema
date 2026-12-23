@@ -38,6 +38,9 @@ export class World {
 	signIn = (login = 'owner') => this.#post('/api/login', { login, password: PASSWORD });
 }
 
+/** Leaving a page cuts off what it was still fetching ahead. */
+const CUT_OFF = /dynamically imported module|preload CSS|module script/;
+
 /** `world` is reset for every test. Anything a page logs as an error fails the test. */
 export const test = base.extend<{ world: World; problems: string[] }>({
 	world: async ({ page, baseURL }, use) => {
@@ -49,15 +52,12 @@ export const test = base.extend<{ world: World; problems: string[] }>({
 		async ({ page }, use) => {
 			const problems: string[] = [];
 			page.on('pageerror', (error) => {
-				// Leaving a page cuts off what it was still fetching ahead.
-				if (!/dynamically imported module|preload CSS|module script/.test(String(error))) {
-					problems.push(String(error));
-				}
+				if (!CUT_OFF.test(String(error))) problems.push(String(error));
 			});
 			page.on('console', (message) => {
 				const text = message.text();
 				// The browser reports every refused request. Tests ask for some on purpose.
-				if (message.type() === 'error' && !/Failed to load resource/.test(text)) problems.push(text);
+				if (message.type() === 'error' && !/Failed to load resource/.test(text) && !CUT_OFF.test(text)) problems.push(text);
 				if (/hydration/i.test(text)) problems.push(text);
 			});
 			await use(problems);

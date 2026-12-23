@@ -59,11 +59,14 @@
 
 	let live = $state(false);
 	onMount(() => void (live = true));
-	const languages = $derived(
+	// An answer asked for inside a `$derived` is only followed by the next one, so each of
+	// these takes two steps.
+	const languagesRead = $derived(
 		live && data.ref.kind === 'series' && season !== undefined && title
-			? reads().languages(data.ref, season).data?.episodes
+			? reads().languages(data.ref, season)
 			: undefined
 	);
+	const languages = $derived(languagesRead?.data?.episodes);
 	const spoken = (episode: Episode) => (languages?.[episode.code] ?? []).map((l) => l.label).join(', ');
 
 	const name = (episode: Episode) => `${episode.number}. ${episode.title ?? `Episode ${episode.number}`}`;
@@ -78,7 +81,8 @@
 	// ---------------------------------------------------------------- a film's choices
 
 	const film = $derived(title?.kind === 'movie' && canPlay(title));
-	const players = $derived(live && film ? reads().players(data.ref, 'movie').data?.players : undefined);
+	const playersRead = $derived(live && film ? reads().players(data.ref, 'movie') : undefined);
+	const players = $derived(playersRead?.data?.players);
 	const spokenHere = $derived(
 		[...new Map((players ?? []).map((p) => [p.language.id, p.language])).values()].filter((l) => l.id)
 	);
@@ -138,9 +142,10 @@
 		];
 	});
 
+	const discover = $derived(live && rest.now ? reads().discover() : undefined);
 	const similar = $derived.by(() => {
-		if (!live || !rest.now || !title) return [];
-		const all = reads().discover().data?.rails.flatMap((rail) => rail.items) ?? [];
+		if (!title) return [];
+		const all = discover?.data?.rails.flatMap((rail) => rail.items) ?? [];
 		const others = all.filter((item) => item.kind === title.kind && item.tmdbId !== meta?.tmdbId);
 		return [...new Map(others.map((item) => [item.tmdbId, item])).values()].slice(0, 12);
 	});

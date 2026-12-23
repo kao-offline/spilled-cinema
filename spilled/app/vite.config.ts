@@ -45,9 +45,10 @@ export default defineConfig(({ command }) => ({
 					output: {
 						codeSplitting: {
 							groups: [
-								// SvelteKit fills this in before anything else may run. Inside another
-								// file the app never learns its own version and reloads for ever.
-								{ name: 'payload', test: /[\\/]runtime[\\/]client[\\/]payload\.js/, priority: 1 },
+								// SvelteKit fills this in before anything else may run, and loads the rest with
+								// Vite's helper. If either shares a file with other code, the app never learns
+								// its own version and reloads for ever.
+								{ name: 'payload', test: /[\\/]runtime[\\/]client[\\/]payload\.js|vite[\\/]preload-helper/, priority: 1 },
 								// What nearly every screen uses comes as one file instead of thirty tiny ones.
 								{ name: 'core', test: CORE, minShareCount: 3 }
 							]

@@ -3,7 +3,7 @@ import { expect, markTab, NEW_SHOW, open, sameTab, SHOW, test } from './base.ts'
 const PAGES: [path: string, heading: string][] = [
 	['/', 'Spilled Cinema'],
 	['/explore', 'Explore'],
-	['/library', 'Vault'],
+	['/library', 'My vault'],
 	['/favorites', 'Favorites'],
 	['/downloads', 'Downloads'],
 	['/search?q=harbour', 'Search'],
@@ -12,6 +12,15 @@ const PAGES: [path: string, heading: string][] = [
 	['/person/1', ''],
 	['/profiles', 'Profiles'],
 	['/settings', 'Settings'],
+	['/settings/server', ''],
+	['/settings/accounts', ''],
+	['/account', 'Account'],
+	['/account/security', 'Security'],
+	['/history', 'Watch history'],
+	['/offline', 'Offline'],
+	['/connect', 'Connect a TV'],
+	['/control', 'Remote control'],
+	[`${SHOW}/artwork`, 'Choose artwork'],
 	['/support', '']
 ];
 
@@ -23,6 +32,7 @@ for (const [path, heading] of PAGES) {
 		if (heading) expect(html).toContain(heading);
 		// The first visit chooses the profile, which the server renders Home for.
 		await open(page, path);
+		await expect.poll(async () => (await page.context().cookies()).some((c) => c.name === 'spilled_profile')).toBe(true);
 		// What the page holds in the moment it comes alive.
 		await page.addInitScript(() => {
 			const mark = performance.mark.bind(performance);
@@ -115,18 +125,18 @@ test('a server without sources says so and keeps what was saved', async ({ page,
 		await open(page, path);
 		await expect(none).toBeVisible();
 	}
-	await expect(page.getByRole('navigation', { name: 'Main' }).getByText('My files')).toHaveCount(0);
+	await expect(page.getByRole('navigation', { name: 'Sources' })).toHaveCount(0);
 	await open(page, '/library');
-	await page.getByRole('link', { name: /Silent Harbour/ }).click();
+	await page.getByRole('link', { name: /Silent Harbour, Series/ }).click();
 	await expect(page.locator('h1')).toHaveText('Silent Harbour');
 	await expect(page.getByText(/None of this server's sources has this title/)).toBeVisible();
 	await expect(page.getByRole('link', { name: /^(Play|Resume)/ })).toHaveCount(0);
 });
 
-test('the glass lab is not in this build', async ({ page }) => {
+for (const lab of ['/lab/glass', '/lab/ui']) test(`${lab} is not in this build`, async ({ page }) => {
 	let loads = 0;
 	page.on('request', (r) => r.isNavigationRequest() && loads++);
-	await page.goto('/lab/glass');
+	await page.goto(lab);
 	await expect(page.getByText('Not found')).toBeVisible();
 	// After an error the app looks for a newer version. If it doesn't know its own, it reloads for ever.
 	expect(loads).toBe(1);
@@ -139,8 +149,9 @@ test.describe('a title TMDB knows', () => {
 		await expect(page.getByText('There is nothing to play for this title on this server.')).toBeVisible();
 		await expect(page.getByText('Chapter 1', { exact: false }).first()).toBeVisible();
 		await expect(page.getByRole('link', { name: /Play|Resume|Chapter/ })).toHaveCount(0);
-		await expect(page.getByRole('button', { name: 'Download' })).toHaveCount(0);
+		await expect(page.getByRole('button', { name: /^Download/ })).toHaveCount(0);
 		// It can still be saved for later.
+		await page.getByRole('button', { name: 'More' }).click();
 		await expect(page.getByRole('button', { name: /(Add to|Remove from) vault/ })).toBeVisible();
 	});
 
@@ -149,20 +160,24 @@ test.describe('a title TMDB knows', () => {
 		await open(page, '/title/tmdb/series/1000');
 		await expect(page.getByRole('link', { name: /^Play/ })).toBeVisible();
 		await expect(page.getByRole('link', { name: /Chapter/ })).toHaveCount(2);
-		await expect(page.getByRole('button', { name: 'Download' })).toHaveCount(2);
-		await page.getByRole('button', { name: 'Download' }).first().click();
+		// Only the ones that are here.
+		await page.getByRole('button', { name: 'Download episodes' }).click();
+		const list = page.getByRole('dialog', { name: 'Download' }).getByRole('listitem');
+		await expect(list).toHaveCount(2);
+		await list.first().getByRole('button').click();
 		await expect(page.getByText('Saving to this device.')).toBeVisible();
+		await page.keyboard.press('Escape');
+		await page.getByRole('button', { name: 'More' }).click();
 		await page.getByRole('link', { name: 'Downloads' }).click();
-		const here = page.getByLabel('On this device');
 		// Playwright's WebKit on Windows refuses to open its file storage.
-		if (project.name === 'iphone') await expect(here.getByText("This browser can't keep videos offline.")).toBeVisible();
-		else await expect(here.getByRole('link', { name: /S1 E1/ })).toBeVisible();
+		if (project.name === 'iphone') await expect(page.getByText("This browser can't keep videos offline.")).toBeVisible();
+		else await expect(page.getByRole('link', { name: /S1 E1 On this device/ })).toBeVisible();
 	});
 
 	test('is not an error when an old link asks to play it', async ({ page, world }) => {
 		await world.signIn();
 		await open(page, '/watch/tmdb/series/1000/s02e01');
-		await expect(page.locator('[data-state=not-available]')).toHaveText("This isn't in your files.");
+		await expect(page.locator('[data-state=not-available]')).toContainText("This isn't in your files.");
 		await expect(page.getByRole('alert')).toHaveCount(0);
 		await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
 	});
@@ -170,8 +185,8 @@ test.describe('a title TMDB knows', () => {
 	test('does not make TMDB a source in the menu', async ({ page, world }) => {
 		await world.signIn();
 		await open(page, '/');
-		const menu = page.getByRole('navigation', { name: 'Main' });
-		await expect(menu.getByText('My files')).toBeVisible();
-		await expect(menu.getByText('TMDB')).toHaveCount(0);
+		const sources = page.getByRole('navigation', { name: 'Sources' });
+		await expect(sources.getByRole('link', { name: 'My files' })).toBeVisible();
+		await expect(sources.getByRole('link', { name: 'TMDB' })).toHaveCount(0);
 	});
 });

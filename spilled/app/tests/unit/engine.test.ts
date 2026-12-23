@@ -125,6 +125,16 @@ describe('starting', () => {
 		expect(p.streams[0]!.closed).toBe(true);
 	});
 
+	it('knows it plays when the tap had started the video already', async () => {
+		const p = setup();
+		p.fake.paused = false;
+		p.video.play = async () => {};
+		p.engine.load(p.item());
+		await p.opened(1);
+		p.show(0);
+		expect(p.engine.state).toMatchObject({ phase: 'ready', paused: false });
+	});
+
 	it('starts over when the saved place is in the credits', async () => {
 		const p = setup();
 		p.engine.load(p.item({ resume: 980 }));

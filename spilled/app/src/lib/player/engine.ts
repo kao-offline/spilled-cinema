@@ -635,7 +635,8 @@ export class PlayerEngine {
 		on('loadeddata', () => this.#ready());
 		on('playing', () => {
 			this.#ready();
-			this.#set({ buffering: false });
+			// The tap that led here may have started the element before anyone listened for `play`.
+			this.#set({ buffering: false, paused: video.paused });
 		});
 		on('timeupdate', () => this.#tick());
 		// Between two streams there is no length. Keep showing the last one.
