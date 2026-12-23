@@ -50,10 +50,7 @@ scope.onmessage = async ({ data }: MessageEvent<SaveRequest>) => {
 };
 
 async function save({ name, url, etag }: SaveRequest): Promise<number> {
-	const handle = await (await folder()).getFileHandle(name, { create: true });
-	const file = (await (
-		handle as unknown as { createSyncAccessHandle(): Promise<SyncHandle> }
-	).createSyncAccessHandle()) as SyncHandle;
+	const file = await openFile(name);
 	try {
 		let at = etag ? file.getSize() : 0;
 		const headers: Record<string, string> = at ? { range: `bytes=${at}-`, 'if-range': etag! } : {};
@@ -98,6 +95,18 @@ async function save({ name, url, etag }: SaveRequest): Promise<number> {
 	} finally {
 		file.flush();
 		file.close();
+	}
+}
+
+async function openFile(name: string): Promise<SyncHandle> {
+	try {
+		const handle = await (await folder()).getFileHandle(name, { create: true });
+		return await (
+			handle as unknown as { createSyncAccessHandle(): Promise<SyncHandle> }
+		).createSyncAccessHandle();
+	} catch {
+		// Trying again won't help: the browser has storage but refuses to open it.
+		throw new SaveError("This browser can't keep videos offline.", false);
 	}
 }
 
