@@ -29,12 +29,12 @@ export default defineConfig({
 		{ name: 'desktop', use: { ...devices['Desktop Chrome'], channel: 'chrome' } },
 		{
 			name: 'phone',
-			testMatch: ['pages.spec.ts', 'player.spec.ts', 'glass.spec.ts'],
+			testMatch: ['pages.spec.ts', 'player.spec.ts', 'glass.spec.ts', 'settings.spec.ts'],
 			use: { ...devices['Pixel 7'], channel: 'chrome' }
 		},
 		{
 			name: 'iphone',
-			testMatch: ['pages.spec.ts', 'account.spec.ts', 'glass.spec.ts'],
+			testMatch: ['pages.spec.ts', 'account.spec.ts', 'glass.spec.ts', 'settings.spec.ts'],
 			use: devices['iPhone 15']
 		}
 	]

@@ -14,7 +14,7 @@ test('a passkey is added, signs in, and can be removed', async ({ page, world })
 		}
 	});
 	await world.signIn();
-	await open(page, '/account/security');
+	await open(page, '/settings/security');
 	await page.getByRole('button', { name: 'Add a passkey' }).click();
 	await expect(page.getByRole('status')).toHaveText('Passkey added.');
 	await expect(page.getByRole('listitem').filter({ hasText: 'Windows' })).toBeVisible();
@@ -35,7 +35,7 @@ test('a passkey is added, signs in, and can be removed', async ({ page, world })
 	await expect(page.getByRole('heading', { name: 'Up Next' })).toBeVisible();
 	expect((await world.seen('/api/passkey')).slice(before)[0]!.path).toContain('login/verify');
 
-	await open(page, '/account/security');
+	await open(page, '/settings/security');
 	await page.getByRole('listitem').filter({ hasText: 'Windows' }).getByRole('button').click();
 	await expect(page.getByRole('status')).toHaveText('Passkey removed.');
 	await expect(page.getByRole('listitem').filter({ hasText: 'Windows' })).toHaveCount(0);

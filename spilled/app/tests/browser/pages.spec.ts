@@ -15,7 +15,7 @@ const PAGES: [path: string, heading: string][] = [
 	['/settings/server', ''],
 	['/settings/accounts', ''],
 	['/account', 'Account'],
-	['/account/security', 'Security'],
+	['/settings/security', 'Security'],
 	['/history', 'Watch history'],
 	['/offline', 'Offline'],
 	['/connect', 'Connect a TV'],
@@ -127,9 +127,10 @@ test('a server without sources says so and keeps what was saved', async ({ page,
 	}
 	await expect(page.getByRole('navigation', { name: 'Sources' })).toHaveCount(0);
 	await open(page, '/library');
+	await page.getByRole('button', { name: /^Show/ }).click();
 	await page.getByRole('link', { name: /Silent Harbour, Series/ }).click();
 	await expect(page.locator('h1')).toHaveText('Silent Harbour');
-	await expect(page.getByText(/None of this server's sources has this title/)).toBeVisible();
+	await expect(page.locator('[data-state=not-playable]')).toBeVisible();
 	await expect(page.getByRole('link', { name: /^(Play|Resume)/ })).toHaveCount(0);
 });
 
@@ -146,13 +147,12 @@ test.describe('a title TMDB knows', () => {
 	test('has no Play or Download without a file', async ({ page, world }) => {
 		await world.signIn();
 		await open(page, '/title/tmdb/series/1001');
-		await expect(page.getByText('There is nothing to play for this title on this server.')).toBeVisible();
+		await expect(page.locator('[data-state=not-playable]')).toBeVisible();
 		await expect(page.getByText('Chapter 1', { exact: false }).first()).toBeVisible();
 		await expect(page.getByRole('link', { name: /Play|Resume|Chapter/ })).toHaveCount(0);
 		await expect(page.getByRole('button', { name: /^Download/ })).toHaveCount(0);
-		// It can still be saved for later.
-		await page.getByRole('button', { name: 'More' }).click();
-		await expect(page.getByRole('button', { name: /(Add to|Remove from) vault/ })).toBeVisible();
+		// What can't be played isn't offered for the vault either.
+		await expect(page.getByRole('button', { name: 'Add to vault' })).toHaveCount(0);
 	});
 
 	test('plays the episodes that are here, and saves one to this device', async ({ page, world }, { project }) => {

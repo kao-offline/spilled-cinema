@@ -30,6 +30,8 @@ export class World {
 	reset = () => this.#post('/api/fixture/reset', {});
 	rule = (rule: Rule) => this.#post('/api/fixture/rule', rule);
 	noSources = () => this.#post('/api/fixture/no-sources', {});
+	/** Only files can be played, and every title says whether it can. TMDB knows many more. */
+	ownFiles = () => this.#post('/api/fixture/own-files', {});
 	signOut = () => this.#post('/api/logout', {});
 	seen = async (path: string) =>
 		((await (await this.page.request.get(`${this.origin}/api/fixture/seen`)).json()) as Seen[]).filter(
