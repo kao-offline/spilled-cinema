@@ -1,0 +1,163 @@
+<script lang="ts">
+	import { onMount, type Snippet } from 'svelte';
+	import { LOOK, SPRINGS } from '../design/theme.ts';
+	import Glass from '../glass/Glass.svelte';
+	import { Spring, animate, reducedMotion } from '../glass/spring.ts';
+	import { remoteTarget } from '../remote/receiver.ts';
+	import Icon from './Icon.svelte';
+
+	/** A panel over the page: from below on a phone, at the side elsewhere. */
+	interface Props {
+		title: string;
+		onclose: () => void;
+		/** Inside the player, which may be turned sideways. */
+		inside?: boolean;
+		children: Snippet;
+	}
+	let { title, onclose, inside = false, children }: Props = $props();
+	const id = $props.id();
+	let sheet = $state<HTMLElement>();
+	let place = $state<HTMLElement>();
+
+	const FOCUSABLE = 'a[href], button:not(:disabled), input, select, textarea';
+	const stops = () => [...(sheet?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
+
+	onMount(() => {
+		const before = document.activeElement as HTMLElement | null;
+		// What is chosen now, or the first thing that can be. Not the button that closes it.
+		const [close, first] = stops();
+		(sheet?.querySelector<HTMLElement>('[aria-checked="true"], [data-first]') ?? first ?? close)?.focus({
+			preventScroll: true
+		});
+		const away = new Spring(reducedMotion() ? 0 : 1, SPRINGS.open);
+		away.target = 0;
+		const phone = matchMedia('(max-width: 719px)').matches && document.documentElement.dataset.size !== 'tv';
+		const step = (seconds: number) => {
+			const moving = away.step(seconds, 0.0005);
+			const part = `calc(${away.value.toFixed(4)} * (100% + var(--page-margin)))`;
+			if (place) place.style.transform = moving ? `translate${phone && !inside ? 'Y' : 'X'}(${part})` : 'none';
+			return moving;
+		};
+		step(0);
+		animate(step);
+		const stopRemote = remoteTarget((action) => {
+			if (action !== 'back') return false;
+			onclose();
+			return true;
+		});
+		return () => {
+			stopRemote();
+			before?.focus({ preventScroll: true });
+		};
+	});
+
+	function key(event: KeyboardEvent) {
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			event.stopPropagation();
+			onclose();
+		} else if (event.key === 'Tab') {
+			const all = stops();
+			const [first, last] = [all[0], all.at(-1)];
+			const edge = event.shiftKey ? first : last;
+			if (document.activeElement !== edge) return;
+			event.preventDefault();
+			(event.shiftKey ? last : first)?.focus();
+		}
+		// The player has its own keys. While a sheet is open they are for the sheet.
+		if (inside) event.stopPropagation();
+	}
+</script>
+
+<div class={['over', { inside }]}>
+	<button type="button" class="veil" tabindex="-1" aria-hidden="true" onclick={onclose}></button>
+	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+	<div class="place" bind:this={place} role="dialog" aria-modal="true" aria-labelledby={id} tabindex="-1" onkeydown={key}>
+		<Glass frost={LOOK.sheetBlur} radius="var(--sheet-radius)" highlight={0.1} floats wide>
+			<div class="sheet" bind:this={sheet}>
+				<div class="top">
+					<h2 class="type-head" {id}>{title}</h2>
+					<button type="button" class="close" aria-label="Close" onclick={onclose}><Icon name="x" /></button>
+				</div>
+				<div class="rows">{@render children()}</div>
+			</div>
+		</Glass>
+	</div>
+</div>
+
+<style>
+	.over {
+		position: fixed;
+		z-index: 40;
+		inset: 0;
+		overflow: hidden;
+	}
+	.over.inside {
+		position: absolute;
+	}
+	.veil {
+		position: absolute;
+		inset: 0;
+		background: var(--veil);
+		cursor: default;
+		animation: show var(--time-calm);
+	}
+	.inside .veil {
+		background: none;
+	}
+	@keyframes show {
+		from {
+			opacity: 0;
+		}
+	}
+	.place {
+		position: absolute;
+		right: max(var(--page-margin), env(safe-area-inset-right));
+		bottom: max(var(--page-margin), env(safe-area-inset-bottom));
+		width: min(var(--sheet-width), 100% - 2 * var(--page-margin));
+		outline: none;
+		will-change: transform;
+	}
+	.sheet {
+		display: flex;
+		flex-direction: column;
+		max-height: min(var(--sheet-height), var(--sheet-room, 80dvh));
+	}
+	.inside .sheet {
+		--sheet-room: calc(100cqh - 2 * var(--page-margin));
+	}
+	.top {
+		display: flex;
+		flex: none;
+		align-items: center;
+		justify-content: space-between;
+		padding: var(--sheet-pad) var(--sheet-pad) var(--space-s);
+	}
+	h2 {
+		padding-left: var(--space-s);
+	}
+	.close {
+		display: grid;
+		width: var(--small-round-size);
+		height: var(--small-round-size);
+		place-items: center;
+		border-radius: var(--pill);
+	}
+	@media (hover: hover) {
+		.close:hover {
+			background: var(--hover);
+		}
+	}
+	.rows {
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		padding: var(--space-xs) var(--sheet-pad) var(--sheet-pad);
+		scrollbar-width: thin;
+	}
+	@media (min-width: 720px) {
+		.over:not(.inside) .place {
+			top: calc(var(--bar-back-top) + var(--round-size) + var(--space-xl));
+			bottom: auto;
+		}
+	}
+</style>

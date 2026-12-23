@@ -1,0 +1,158 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { LOOK, SPRINGS } from '../design/theme.ts';
+	import { isTv, px } from '../design/size.ts';
+	import Droplet from '../glass/Droplet.svelte';
+	import Glass from '../glass/Glass.svelte';
+	import { Spring, animate, reducedMotion } from '../glass/spring.ts';
+	import Icon from './Icon.svelte';
+	import type { Place } from './navigation.ts';
+	import { Slide } from './slide.svelte.ts';
+
+	/** The main places. It gets out of the way while the page scrolls down. */
+	let { places, current, open = $bindable(false) }: {
+		places: Place[];
+		current: string | undefined;
+		/** On a TV it only shows when asked for. */
+		open?: boolean;
+	} = $props();
+
+	const slide = new Slide();
+	let dock = $state<HTMLElement>();
+	let box = $state<HTMLElement>();
+	let glass = $state<Glass>();
+	const items: Record<string, HTMLElement | undefined> = $state({});
+	$effect(() => slide.to(box, current === undefined ? undefined : items[current]));
+
+	const small = new Spring(0, SPRINGS.scroll);
+	const mix = (from: number, to: number, part: number) => from + (to - from) * part;
+
+	function step(seconds: number): boolean {
+		const moving = small.step(seconds);
+		if (!dock) return false;
+		const part = small.value;
+		const item = mix(px('dock-item'), px('dock-small-item'), part);
+		const height = mix(px('dock-height'), px('dock-small-height'), part);
+		dock.style.setProperty('--now', Math.min(1, Math.max(0, part)).toFixed(3));
+		dock.style.setProperty('--now-item', `${item}px`);
+		glass?.shape(item * places.length + 2 * px('dock-pad'), height, height / 2);
+		return moving;
+	}
+
+	onMount(() => {
+		let turn = 0;
+		let last = 0;
+		/** Gets small after some way down, and big as soon as it goes up again. */
+		const scrolled = () => {
+			if (isTv()) return;
+			const top = Math.max(0, Math.min(scrollY, document.documentElement.scrollHeight - innerHeight));
+			const down = top > last;
+			if (down !== small.target > 0) {
+				if (Math.abs(top - turn) > (down ? 40 : 12) || top < 10) {
+					small.target = down && top > 40 ? 1 : 0;
+					if (reducedMotion()) small.jump(small.target);
+					animate(step);
+				}
+			} else turn = top;
+			last = top;
+		};
+		// Its sizes are the CSS ones again after a turn of the phone.
+		const reset = () => small.value && animate(step);
+		addEventListener('scroll', scrolled, { passive: true });
+		addEventListener('resize', reset);
+		return () => {
+			removeEventListener('scroll', scrolled);
+			removeEventListener('resize', reset);
+		};
+	});
+</script>
+
+<div class={['dock', { open }]} bind:this={dock}>
+	<Glass as="nav" aria-label="Main" bind:this={glass} highlight={LOOK.highlight} floats pressable>
+		<div class={['places', { moving: slide.moving }]} bind:this={box}>
+			{#if slide.moving}<Droplet highlight={LOOK.highlight} bind:this={slide.view} />{/if}
+			{#each places as { href, label, icon } (href)}
+				<a
+					{href}
+					bind:this={items[href]}
+					class={{ chosen: href === current }}
+					aria-current={href === current ? 'page' : undefined}
+				>
+					<Icon name={icon} />
+					<span class="type-dock">{label}</span>
+				</a>
+			{/each}
+		</div>
+	</Glass>
+</div>
+
+<style>
+	.dock {
+		position: fixed;
+		z-index: 20;
+		bottom: max(var(--dock-edge), env(safe-area-inset-bottom));
+		left: 50%;
+		transform: translateX(-50%);
+		user-select: none;
+		-webkit-user-select: none;
+	}
+	.places {
+		position: relative;
+		display: flex;
+		height: 100%;
+		min-height: var(--dock-small-height);
+		padding: var(--dock-pad);
+	}
+	/* Its full height, until a script makes it smaller. */
+	.dock:not([style*='--now']) .places {
+		height: var(--dock-height);
+	}
+	a {
+		position: relative;
+		display: flex;
+		flex: none;
+		flex-direction: var(--dock-flow);
+		align-items: center;
+		justify-content: center;
+		width: var(--now-item, var(--dock-item));
+		overflow: hidden;
+		border-radius: var(--pill);
+		--icon: var(--dock-icon);
+	}
+	a:focus-visible {
+		outline-offset: calc(-1 * var(--focus-width));
+	}
+	span {
+		max-width: calc((1 - var(--now, 0)) * 100%);
+		max-height: calc((1 - var(--now, 0)) * var(--line-dock));
+		margin-left: calc((1 - var(--now, 0)) * var(--dock-label-gap));
+		margin-top: calc((1 - var(--now, 0)) * var(--dock-label-drop));
+		overflow: hidden;
+		white-space: nowrap;
+		opacity: calc(1 - var(--now, 0) * 1.8);
+	}
+	.chosen {
+		background: var(--glass-highlight);
+	}
+	.moving .chosen {
+		background: none;
+	}
+	@media (hover: hover) {
+		a:not(.chosen):hover {
+			background: var(--hover);
+		}
+	}
+	/* On a TV it comes up from below when the remote asks for it. */
+	:global([data-size='tv']) .dock {
+		transform: translate(-50%, 200%);
+		visibility: hidden;
+		transition:
+			transform var(--time-calm) var(--time-ease),
+			visibility 0s var(--time-calm);
+	}
+	:global([data-size='tv']) .dock.open {
+		transform: translateX(-50%);
+		visibility: visible;
+		transition: transform var(--time-calm) var(--time-ease);
+	}
+</style>

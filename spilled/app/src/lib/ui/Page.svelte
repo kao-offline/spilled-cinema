@@ -1,0 +1,108 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import type { Snippet } from 'svelte';
+	import type { Vault } from '../vault/vault.svelte.ts';
+	import Backdrop from './Backdrop.svelte';
+	import Logo from './Logo.svelte';
+
+	/** Every page: its picture, its name, its sections with the same space between them, and room for the dock. */
+	interface Props {
+		title: string;
+		/** For the browser's tab, when it says more than the page's name. */
+		tab?: string;
+		note?: string | undefined;
+		/** Without one it is the newest title in the vault. */
+		art?: string | null | undefined;
+		/**
+		 * `home` and `title` start with a big picture and a `hero`. `narrow` is text or a list
+		 * no wider than it reads well. `form` stands at the side, and `side` is one before signing
+		 * in, with the logo. `pad` is the remote control.
+		 */
+		kind?: 'page' | 'narrow' | 'form' | 'side' | 'pad' | 'home' | 'title';
+		/** Instead of the name in big letters, as in search, where the field is what matters. */
+		quiet?: boolean;
+		hero?: Snippet;
+		children?: Snippet;
+	}
+	let { title, tab = title, note, art, kind = 'page', quiet = false, hero, children }: Props = $props();
+	const vault = $derived(page.data.vault as Vault | undefined);
+	const picture = $derived(art ?? (hero ? undefined : vault?.list.find((item) => item.backdrop)?.backdrop));
+</script>
+
+<svelte:head><title>{tab && `${tab} · `}Spilled Cinema</title></svelte:head>
+
+<Backdrop url={picture} kind={kind === 'home' || kind === 'title' ? kind : 'page'} priority={Boolean(hero)} />
+<main class={[kind, { below: hero }]}>
+	{#if kind === 'side'}<a class="logo" href="/" aria-label="Spilled Cinema"><Logo /></a>{/if}
+	{#if hero}
+		{@render hero()}
+	{:else}
+		<div class={['head', { unseen: quiet }]}>
+			<h1 class="type-title">{title}</h1>
+			{#if note}<p class="type-meta text-muted">{note}</p>{/if}
+		</div>
+	{/if}
+	{@render children?.()}
+</main>
+
+<style>
+	main {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-content: start;
+		gap: var(--section-gap);
+		min-height: 100dvh;
+		padding: calc(var(--page-top) + env(safe-area-inset-top)) var(--page-margin)
+			calc(var(--page-end) + env(safe-area-inset-bottom));
+	}
+	.narrow {
+		grid-template-columns: minmax(0, var(--text-width));
+	}
+	.home {
+		padding-top: calc(var(--home-top) + env(safe-area-inset-top));
+	}
+	.title {
+		padding-top: calc(var(--title-top) + env(safe-area-inset-top));
+	}
+	.side,
+	.form {
+		grid-template-columns: minmax(0, var(--form-width));
+		justify-content: end;
+		gap: var(--space-2xl);
+		padding-top: calc(var(--side-top) + env(safe-area-inset-top));
+		padding-inline: var(--side-margin);
+	}
+	.pad {
+		grid-template-columns: var(--pad-size);
+		justify-content: center;
+		justify-items: center;
+		gap: var(--space-2xl);
+	}
+	/* The name stays at the side, where every page has it. */
+	.pad .head {
+		justify-self: start;
+		width: max-content;
+		max-width: calc(100vw - 2 * var(--page-margin));
+		margin-left: calc((var(--pad-size) - 100vw) / 2 + var(--page-margin));
+		margin-bottom: calc(var(--space-l) - var(--space-2xl));
+	}
+	.logo {
+		position: absolute;
+		top: calc(var(--bar-back-top) + env(safe-area-inset-top));
+		left: var(--page-margin);
+	}
+	.head {
+		display: grid;
+		gap: var(--space-s);
+	}
+	.page .head,
+	.narrow .head {
+		margin-bottom: calc(var(--space-l) - var(--section-gap));
+	}
+	@media (max-width: 719px) {
+		.side,
+		.form {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+</style>
