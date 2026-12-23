@@ -73,7 +73,7 @@ for (const level of ['full', 'simple', 'solid']) {
 		for (const by of [30, -60]) {
 			await page.evaluate((by) => scrollBy(0, by), by);
 			await page.waitForTimeout(800);
-			expect(await contrast(page, dock)).toBeLessThan(1.3);
+			expect(await contrast(page, dock)).toBeLessThan(1.2);
 		}
 	});
 }
@@ -90,5 +90,5 @@ test('words do not read through a sheet', async ({ page, world }) => {
 	});
 	await page.getByRole('button', { name: 'More' }).click();
 	await page.waitForTimeout(1200);
-	expect(await contrast(page, page.getByRole('dialog').locator('.glass').first())).toBeLessThan(1.3);
+	expect(await contrast(page, page.getByRole('dialog').locator('.glass').first())).toBeLessThan(1.2);
 });

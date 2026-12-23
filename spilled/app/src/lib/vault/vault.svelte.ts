@@ -41,6 +41,7 @@ const MAX_BATCH = 500;
 type Pending = { ops: ListOp[]; progress: ProgressMap };
 /** What the server sends with Home, before the whole vault is here. */
 export type VaultSeed = { upNext: Progress[]; list: LibraryItem[] };
+const NOTHING: VaultSeed = { upNext: [], list: [] };
 
 /**
  * Saved titles and watch positions of the chosen profile.
@@ -63,9 +64,11 @@ export class Vault {
 	#baseProgress = $state.raw<ProgressMap>({});
 	#ops = $state.raw<ListOp[]>([]);
 	#unsent = $state.raw<ProgressMap>({});
-	#seed = $state.raw<VaultSeed>({ upNext: [], list: [] });
+	#seed = $state.raw<VaultSeed>(NOTHING);
 	/** True once there is a real copy to show, from this device or the server. */
 	loaded = $state(false);
+	/** What Home shows is known, even when that is nothing. */
+	readonly known = $derived(this.loaded || this.#seed !== NOTHING);
 	/** The last try to get the server's copy didn't work. */
 	failed = $state(false);
 
@@ -177,7 +180,7 @@ export class Vault {
 	async forget(): Promise<void> {
 		const profile = this.#profile;
 		this.#reset(null);
-		this.#seed = { upNext: [], list: [] };
+		this.#seed = NOTHING;
 		if (!profile) return;
 		await this.#disk?.remove(`vault:${profile}`);
 		await this.#disk?.remove(`vault-pending:${profile}`);

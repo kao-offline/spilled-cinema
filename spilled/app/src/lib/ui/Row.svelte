@@ -64,7 +64,7 @@
 						<IconButton icon="refresh-cw" label="Refresh" size="small" onclick={refresh.onclick} busy={refresh.busy} />
 					</span>
 				{/if}
-				{#if !all && !waiting && (ends.before || ends.after)}
+				{#if !all && cards?.length && (ends.before || ends.after)}
 					<span class="arrows"><Actions size="small" flat={kind !== 'up-next'} actions={arrows} /></span>
 				{/if}
 			</div>

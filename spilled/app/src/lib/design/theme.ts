@@ -516,7 +516,7 @@ export const LOOK = {
 	/** How much of it, at the least. More over bright pictures: see `tintFor`. */
 	clearest: 0.5,
 	/** Over text of the page, which must not read through a label. */
-	overText: 0.93,
+	overText: 0.96,
 	/** And how much that text is blurred, in pixels. */
 	overTextBlur: 12,
 	/** How long it stays so after the last word, in milliseconds. Else it would flicker while scrolling. */

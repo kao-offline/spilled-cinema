@@ -49,7 +49,6 @@
 		];
 	});
 
-	const known = $derived(vault.loaded || vault.list.length > 0);
 	const started = (item: LibraryItem) =>
 		Object.values(vault.progress).some((p) => p.provider === item.provider && p.slug === item.slug && !watched(p));
 	/** One row of the newest, and what else is waiting to be watched. */
@@ -99,12 +98,12 @@
 		<Row
 			title="Up Next"
 			kind="up-next"
-			cards={vault.loaded || vault.upNext.length ? vault.upNext.map(progressCard) : vault.failed ? [] : undefined}
+			cards={vault.known ? vault.upNext.map(progressCard) : vault.failed ? [] : undefined}
 			eager={4}
 			refresh={data.session.data?.account ? { onclick: refresh, busy: refreshing } : undefined}
 		>
 			{#snippet empty()}
-				{#if vault.failed && !vault.loaded}
+				{#if vault.failed && !vault.known}
 					<PageState
 						alert
 						title="Couldn't update Up Next"
@@ -124,11 +123,11 @@
 		</Row>
 	</div>
 
-	{#if recent.length || !known}
+	{#if recent.length || !vault.known}
 		<Row
 			title="From your library"
 			kind="still"
-			cards={known ? recent.map(itemStill) : undefined}
+			cards={vault.known ? recent.map(itemStill) : undefined}
 			more={{ label: 'View all', href: '/library' }}
 		/>
 	{/if}

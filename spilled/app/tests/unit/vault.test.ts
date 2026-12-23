@@ -227,6 +227,13 @@ it('forgets everything of a profile', async () => {
 	expect(disk.data.size).toBe(0);
 });
 
+it('knows from the seed that nothing was started yet', () => {
+	const vault = new Vault();
+	expect(vault.known).toBe(false);
+	vault.seed({ upNext: [], list: [] });
+	expect(vault.known).toBe(true);
+});
+
 it('shows the seed until the real vault is there, then the same things', async () => {
 	const { vault, state } = await setup();
 	vault.seed(vaultSeed(await state()));
