@@ -4,7 +4,7 @@
 	import type { HTMLAttributes } from 'svelte/elements';
 	import { watchBrightness } from './backdrop.ts';
 	import type { Lens } from './lens.ts';
-	import { GLASS, TINT, optics, tintFor } from './material.ts';
+	import { GLASS, LOOK, optics, tintFor } from './material.ts';
 	import { press } from './press.ts';
 	import { quality } from './quality.svelte.ts';
 	import { FEEL, Spring, animate, whenStill } from './spring.ts';
@@ -145,7 +145,14 @@
 	class={['glass', rest.class]}
 	data-level={quality.level}
 	style:--angle={`${GLASS.angle + 180}deg`}
-	style:--dark={TINT.join(' ')}
+	style:--dark={LOOK.tint.join(' ')}
+	style:--solid={LOOK.solid.join(' ')}
+	style:--lit={LOOK.rim[0]}
+	style:--edge={LOOK.rim[1]}
+	style:--far={LOOK.rim[2]}
+	style:--fringe={LOOK.fringe}
+	style:--sheen={LOOK.sheen}
+	style:--shine={LOOK.glow}
 	{@attach pressed}
 >
 	<span
@@ -196,21 +203,21 @@
 		background:
 			radial-gradient(
 				circle 90px at var(--at-x, 50%) var(--at-y, 50%),
-				rgb(255 255 255 / calc(var(--glow, 0) * 0.42)),
-				rgb(255 255 255 / calc(var(--glow, 0) * 0.1)) 100%
+				rgb(255 255 255 / calc(var(--glow, 0) * var(--shine))),
+				rgb(255 255 255 / calc(var(--glow, 0) * var(--shine) / 4)) 100%
 			),
-			linear-gradient(var(--angle), rgb(255 255 255 / 0.1), transparent 45%),
-			rgb(var(--dark) / var(--tint, 0.45));
+			linear-gradient(var(--angle), rgb(255 255 255 / var(--sheen)), transparent 45%),
+			rgb(var(--dark) / var(--tint, 0.7));
 	}
 	/* Bright where the light meets the edge, and where it leaves on the far side. */
 	.rim {
 		padding: 1.25px;
 		background: linear-gradient(
 			var(--angle),
-			rgb(255 255 255 / 0.85),
-			rgb(255 255 255 / 0.22) 28%,
-			rgb(255 255 255 / 0.12) 62%,
-			rgb(255 255 255 / 0.6)
+			rgb(255 255 255 / var(--lit)),
+			rgb(255 255 255 / var(--edge)) 28%,
+			rgb(255 255 255 / var(--edge)) 62%,
+			rgb(255 255 255 / var(--far))
 		);
 		-webkit-mask:
 			linear-gradient(#000 0 0) content-box exclude,
@@ -222,18 +229,18 @@
 	/* The faint colours beside the rim, from the user's engine. */
 	.tint {
 		box-shadow:
-			inset 1.5px 1.5px 2px rgb(103 232 249 / 0.16),
-			inset -1.5px -1.5px 2px rgb(244 114 182 / 0.16),
-			inset 0 0 12px rgb(255 255 255 / 0.07);
+			inset 1.5px 1.5px 2px rgb(103 232 249 / var(--fringe)),
+			inset -1.5px -1.5px 2px rgb(244 114 182 / var(--fringe)),
+			inset 0 0 12px rgb(255 255 255 / var(--sheen));
 	}
 	.glass[data-level='solid'] .tint {
 		background:
 			radial-gradient(
 				circle 90px at var(--at-x, 50%) var(--at-y, 50%),
-				rgb(255 255 255 / calc(var(--glow, 0) * 0.3)),
+				rgb(255 255 255 / calc(var(--glow, 0) * var(--shine))),
 				transparent
 			),
-			rgb(31 34 45);
+			rgb(var(--solid));
 		box-shadow: none;
 	}
 	.content {

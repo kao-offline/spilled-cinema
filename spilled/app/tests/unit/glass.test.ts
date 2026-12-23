@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { FrameJudge } from '../../src/lib/glass/frames.ts';
-import { curve, optics, tintFor } from '../../src/lib/glass/material.ts';
+import { LOOK, contrastOn, curve, optics, tintFor } from '../../src/lib/glass/material.ts';
 import { FEEL, Spring } from '../../src/lib/glass/spring.ts';
 
 const play = (spring: Spring, seconds: number, frame: number) => {
@@ -82,13 +82,12 @@ describe('material', () => {
 	});
 
 	test('keeps white text readable over anything', () => {
-		const light = (level: number) => (level <= 0.04045 ? level / 12.92 : ((level + 0.055) / 1.055) ** 2.4);
 		for (let level = 0; level <= 1; level += 0.05) {
-			for (const highlight of [0, 0.18]) {
+			for (const highlight of [0, LOOK.highlight]) {
 				const tint = tintFor(level, highlight);
-				const glass = level * 0.92 * (1 - tint) + 0.06 * tint;
+				const glass = level * LOOK.dimmed * (1 - tint) + (LOOK.tint[1] / 255) * tint;
 				const seen = glass * (1 - highlight) + highlight;
-				expect(1.05 / (light(seen) + 0.05)).toBeGreaterThan(4.5);
+				expect(contrastOn(seen)).toBeGreaterThan(LOOK.contrast - 0.01);
 			}
 		}
 	});

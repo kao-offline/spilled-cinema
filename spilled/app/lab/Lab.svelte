@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Glass from '#lib/glass/Glass.svelte';
-	import { backdrop, shadeStyle, type Shade } from '#lib/glass/backdrop.ts';
+	import { backdrop, shadeStyle } from '#lib/glass/backdrop.ts';
 	import { LEVELS } from '#lib/glass/frames.ts';
+	import { SHADES } from '#lib/glass/material.ts';
 	import { quality, type Engine } from '#lib/glass/quality.svelte.ts';
 	import { animate, watchFrames } from '#lib/glass/spring.ts';
-	import Bar from './Bar.svelte';
+	import Bar, { type Tab } from './Bar.svelte';
 	import Icon from './Icon.svelte';
 	import { clip, titles, type Title } from './media.ts';
 	import TitleSheet from './TitleSheet.svelte';
@@ -18,11 +19,6 @@
 		closing = false;
 		open = { title, from };
 	};
-	/** So that the hero's text reads over any picture. */
-	const SHADE: Shade = [
-		[0.4, 0],
-		[1, 0.75]
-	];
 	let readout = $state('');
 	const rows = [titles.slice(0, 6), titles.slice(6), [...titles].reverse().slice(0, 6)];
 
@@ -54,6 +50,14 @@
 		const from = (event.currentTarget as HTMLElement).querySelector('img');
 		if (from) show(title, from);
 	};
+	/** Only to try the dock out: what is in it, and where it is, comes with the design. */
+	const TABS: Tab[] = [
+		{ id: 'home', label: 'Home' },
+		{ id: 'explore', label: 'Explore' },
+		{ id: 'vault', label: 'Vault' },
+		{ id: 'downloads', label: 'Downloads' }
+	];
+	let dock = $state<'top' | 'bottom'>('top');
 	const engines: Engine[] = ['filter', 'shader'];
 </script>
 
@@ -62,8 +66,8 @@
 {#if titles.length}
 	<main inert={Boolean(open) && !closing}>
 		<section class="tall">
-			<img class="fill" src={titles[0]?.hero} alt="" {@attach backdrop(0, SHADE)} />
-			<div class="shade" style:background={shadeStyle(SHADE)}></div>
+			<img class="fill" src={titles[0]?.hero} alt="" {@attach backdrop(0, SHADES.banner)} />
+			<div class="shade" style:background={shadeStyle(SHADES.banner)}></div>
 			<div class="over">
 				<h1>{titles[0]?.name}</h1>
 				<p>{titles[0]?.about}</p>
@@ -103,7 +107,7 @@
 			<TitleSheet {...open} onclosing={() => (closing = true)} onclosed={() => (open = undefined)} />
 		{/if}
 	{/key}
-	<Bar onopen={show} />
+	<Bar tabs={TABS} at={{ phone: 'bottom', desktop: dock }} onopen={show} />
 {:else}
 	<p>No pictures yet. Run <code>npm run lab:media</code> and reload.</p>
 {/if}
@@ -116,6 +120,10 @@
 	</select>
 	<select aria-label="Engine" bind:value={quality.engine} disabled={quality.level !== 'full'}>
 		{#each engines as engine (engine)}<option>{engine}</option>{/each}
+	</select>
+	<select aria-label="Dock on a desktop" class="wide" bind:value={dock}>
+		<option value="top">dock at the top</option>
+		<option value="bottom">dock at the bottom</option>
 	</select>
 	<output>{readout}</output>
 </form>
@@ -258,6 +266,11 @@
 		min-width: 128px;
 		font-size: 12px;
 		font-variant-numeric: tabular-nums;
+	}
+	@media (max-width: 719px) {
+		.lab .wide {
+			display: none;
+		}
 	}
 	@media (min-width: 720px) {
 		.lab {

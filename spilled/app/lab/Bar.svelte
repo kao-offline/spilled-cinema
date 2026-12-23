@@ -1,26 +1,32 @@
+<script lang="ts" module>
+	import type { IconName } from './Icon.svelte';
+
+	export interface Tab {
+		id: IconName;
+		label: string;
+	}
+</script>
+
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { tick } from 'svelte';
 	import Droplet from '#lib/glass/Droplet.svelte';
 	import Glass from '#lib/glass/Glass.svelte';
+	import { LOOK } from '#lib/glass/material.ts';
 	import { FEEL, Spring, animate, reducedMotion } from '#lib/glass/spring.ts';
-	import Icon, { type IconName } from './Icon.svelte';
+	import Icon from './Icon.svelte';
 	import { titles, type Title } from './media.ts';
 
-	/**
-	 * Navigation and search, in one place because they share the space: at the bottom of a
-	 * phone, at the top of a desktop.
-	 */
-	let { onopen }: { onopen: (title: Title, from: HTMLElement) => void } = $props();
+	/** Navigation and search, in one place because they share the space. */
+	interface Props {
+		tabs: Tab[];
+		/** The edge of the screen it keeps to, for each size. */
+		at: { phone: 'top' | 'bottom'; desktop: 'top' | 'bottom' };
+		onopen: (title: Title, from: HTMLElement) => void;
+	}
+	let { tabs, at: places, onopen }: Props = $props();
 
-	const TABS: { id: IconName; label: string }[] = [
-		{ id: 'home', label: 'Home' },
-		{ id: 'explore', label: 'Explore' },
-		{ id: 'vault', label: 'Vault' },
-		{ id: 'downloads', label: 'Downloads' }
-	];
 	const GAP = 10;
 	const PAD = 5;
-	const HIGHLIGHT = 0.15;
 	const mix = (from: number, to: number, part: number) => from + (to - from) * part;
 	const within = (value: number) => Math.min(1, Math.max(0, value));
 
@@ -38,7 +44,7 @@
 	let panel = $state<HTMLElement>();
 	let rows = $state<HTMLElement>()!;
 	let opener = $state<HTMLButtonElement>();
-	const tabs = $state<HTMLButtonElement[]>([]);
+	const buttons = $state<HTMLButtonElement[]>([]);
 
 	/** Where the droplet is, counted in tabs, so that condensing doesn't disturb it. */
 	const at = new Spring(0, [300, 23]);
@@ -50,12 +56,14 @@
 	let dragged: number | undefined;
 	let widths: number[] = [];
 	let phone = true;
+	let bottom = true;
 
-	onMount(() => {
+	$effect(() => {
 		const measure = () => {
 			phone = innerWidth < 720;
-			widths = tabs.map((tab) => {
-				if (phone) return Math.min(76, (innerWidth - 24 - 62 - GAP - 2 * PAD) / TABS.length);
+			bottom = places[phone ? 'phone' : 'desktop'] === 'bottom';
+			widths = buttons.map((tab) => {
+				if (phone) return Math.min(76, (innerWidth - 24 - 62 - GAP - 2 * PAD) / tabs.length);
 				const label = tab.querySelector<HTMLElement>('.label')!;
 				label.style.setProperty('--wide', `${label.scrollWidth}px`);
 				return label.scrollWidth + 24 + 8 + 34;
@@ -105,19 +113,19 @@
 		const wide = widths.map((width) => mix(width, 50, small));
 		const dockWidth = wide.reduce((sum, width) => sum + width, 2 * PAD);
 		const left = (innerWidth - dockWidth - GAP - height) / 2;
-		const edge = phone ? innerHeight - 14 - height : 16;
+		const edge = bottom ? innerHeight - (phone ? 14 : 20) - height : 16;
 
 		// The dock leaves while search is open: glass never lies on glass.
-		const away = (phone ? 1 : -1) * 110 * Math.max(0, across * 1.5);
+		const away = (bottom ? 1 : -1) * 110 * Math.max(0, across * 1.5);
 		dock.style.transform = `translate(${left}px, ${edge + away}px)`;
 		dock.style.setProperty('--small', within(small).toFixed(3));
 		dock.inert = searching;
 		dockGlass?.shape(dockWidth, height);
-		tabs.forEach((tab, n) => (tab.style.width = `${wide[n]}px`));
+		buttons.forEach((tab, n) => (tab.style.width = `${wide[n]}px`));
 
 		// Between two tabs it is that far between their middles and sizes.
 		const middles = wide.map((width, n) => wide.slice(0, n).reduce((sum, w) => sum + w, PAD) + width / 2);
-		const last = TABS.length - 1;
+		const last = tabs.length - 1;
 		const from = Math.min(last - 1, Math.max(0, Math.floor(at.value)));
 		const part = at.value - from;
 		const middle = mix(middles[from]!, middles[from + 1]!, part);
@@ -128,7 +136,7 @@
 		const openWidth = phone ? innerWidth - 24 : Math.min(560, innerWidth - 24);
 		const openHeight = phone ? Math.min(520, visibleHeight() - 40) : 468;
 		const openLeft = (innerWidth - openWidth) / 2;
-		const openTop = phone ? visibleHeight() - 14 - openHeight : 16;
+		const openTop = bottom ? visibleHeight() - (phone ? 14 : 20) - openHeight : 16;
 		const now = {
 			x: mix(left + dockWidth + GAP, openLeft, across),
 			y: mix(edge, openTop, down),
@@ -188,7 +196,7 @@
 			if (dragged === undefined && Math.abs(move.clientX - start) < 8) return;
 			const box = dock!.getBoundingClientRect();
 			const part = (move.clientX - box.x - PAD) / (box.width - 2 * PAD);
-			dragged = Math.min(TABS.length - 1, Math.max(0, part * TABS.length - 0.5));
+			dragged = Math.min(tabs.length - 1, Math.max(0, part * tabs.length - 0.5));
 			animate(step);
 		};
 		const drop = () => {
@@ -210,13 +218,13 @@
 <svelte:window onkeydown={(event) => event.key === 'Escape' && searching && closeSearch()} />
 
 <div class="place" bind:this={dock} onpointerdown={drag} role="presentation">
-	<Glass as="nav" aria-label="Lab" bind:this={dockGlass} highlight={HIGHLIGHT} pressable>
-		<Droplet highlight={HIGHLIGHT} bind:this={droplet} />
+	<Glass as="nav" aria-label="Lab" bind:this={dockGlass} highlight={LOOK.highlight} pressable>
+		<Droplet highlight={LOOK.highlight} bind:this={droplet} />
 		<div class="tabs">
-			{#each TABS as { id, label }, n (id)}
+			{#each tabs as { id, label }, n (id)}
 				<button
 					type="button"
-					bind:this={tabs[n]}
+					bind:this={buttons[n]}
 					aria-current={selected === n ? 'page' : undefined}
 					aria-label={label}
 					onclick={() => choose(n)}

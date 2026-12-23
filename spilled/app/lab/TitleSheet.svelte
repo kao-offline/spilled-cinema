@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import Glass from '#lib/glass/Glass.svelte';
-	import { backdrop, openLayer, shadeStyle, type Shade } from '#lib/glass/backdrop.ts';
+	import { backdrop, openLayer, shadeStyle } from '#lib/glass/backdrop.ts';
+	import { SHADES } from '#lib/glass/material.ts';
 	import { FEEL, Spring, animate, reducedMotion } from '#lib/glass/spring.ts';
 	import Icon from './Icon.svelte';
 	import type { Title } from './media.ts';
@@ -18,17 +19,6 @@
 	}
 	let { title, from, onclosing, onclosed }: Props = $props();
 
-	const HERO_SHADE: Shade = [
-		[0, 0.1],
-		[0.45, 0.35],
-		[1, 0.92]
-	];
-	/** On a phone the poster is the top of the page, and runs out into its text. */
-	const POSTER_SHADE: Shade = [
-		[0.45, 0],
-		[0.72, 0.6],
-		[1, 1]
-	];
 	let phone = $state(innerWidth < 720);
 
 	let sheet = $state<HTMLElement>();
@@ -146,7 +136,7 @@
 	}
 
 	/** What of the wide picture hasn't come yet is as dark as the page. */
-	const heroShade = () => HERO_SHADE.map(([at, dark]) => [at, 1 - (1 - dark) * within(wide.value)] as const);
+	const heroShade = () => SHADES.title.map(([at, dark]) => [at, 1 - (1 - dark) * within(wide.value)] as const);
 </script>
 
 <svelte:window onkeydown={(event) => event.key === 'Escape' && close()} />
@@ -156,12 +146,12 @@
 	{#if !phone}
 		<div class="hero" bind:this={hero}>
 			<img src={title.hero} bind:this={picture} alt="" decoding="async" {@attach backdrop(1, heroShade)} />
-			<div class="shade" style:background={shadeStyle(HERO_SHADE)}></div>
+			<div class="shade" style:background={shadeStyle(SHADES.title)}></div>
 		</div>
 	{/if}
 	<div class="poster" bind:this={poster}>
-		<img src={title.poster} alt="" bind:this={cover} {@attach backdrop(1, phone ? POSTER_SHADE : undefined)} />
-		{#if phone}<div class="fade" bind:this={fade} style:background={shadeStyle(POSTER_SHADE)}></div>{/if}
+		<img src={title.poster} alt="" bind:this={cover} {@attach backdrop(1, phone ? SHADES.poster : undefined)} />
+		{#if phone}<div class="fade" bind:this={fade} style:background={shadeStyle(SHADES.poster)}></div>{/if}
 	</div>
 	<div class="text">
 		<div class="words" bind:this={words}>
