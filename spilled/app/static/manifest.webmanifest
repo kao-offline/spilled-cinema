@@ -6,8 +6,8 @@
 	"scope": "/",
 	"display": "standalone",
 	"orientation": "any",
-	"background_color": "#0c0d12",
-	"theme_color": "#0c0d12",
+	"background_color": "#0d1016",
+	"theme_color": "#0d1016",
 	"description": "Your films and series, on every screen.",
 	"categories": ["entertainment", "video"],
 	"icons": [
