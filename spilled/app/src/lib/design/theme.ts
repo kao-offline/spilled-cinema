@@ -331,9 +331,9 @@ export const OTHER = {
 	/** How far the wall behind signing in leans, and how it fades into the page. */
 	'wall-lean': ['-16deg', '-24deg', '-24deg'],
 	'wall-fade': [
-		'linear-gradient(to bottom, transparent 25%, var(--page) 94%)',
-		'linear-gradient(to right, transparent 36%, var(--page) 62%)',
-		'linear-gradient(to right, transparent 36%, var(--page) 60%)'
+		'linear-gradient(to bottom, rgb(13 16 22 / 0.7), transparent 34%, var(--page) 94%)',
+		'linear-gradient(to bottom, rgb(13 16 22 / 0.7), transparent 22%), linear-gradient(to right, transparent 36%, var(--page) 62%)',
+		'linear-gradient(to bottom, rgb(13 16 22 / 0.7), transparent 22%), linear-gradient(to right, transparent 36%, var(--page) 60%)'
 	],
 	/** The dock's icon stands above its name, or beside it. */
 	'dock-flow': ['column', 'row', 'row'],

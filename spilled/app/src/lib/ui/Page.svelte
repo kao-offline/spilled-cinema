@@ -29,7 +29,7 @@
 	}
 	let { title, tab = title, note, art, kind = 'page', quiet = false, behind, hero, children }: Props = $props();
 	const vault = $derived(page.data.vault as Vault | undefined);
-	const picture = $derived(art ?? (hero ? undefined : vault?.list.find((item) => item.backdrop)?.backdrop));
+	const picture = $derived(art ?? (hero ? undefined : vault?.playable.find((item) => item.backdrop)?.backdrop));
 </script>
 
 <svelte:head><title>{tab && `${tab} · `}Spilled Cinema</title></svelte:head>
