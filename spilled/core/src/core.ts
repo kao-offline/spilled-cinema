@@ -28,6 +28,11 @@ export type Core = Service & {
   route(request: Request, clientIp: string): Promise<Response | null>;
   /** The access guard: who is asking, and an answer when they may not. */
   guard(request: Request, clientIp: string): Guarded;
+  /**
+   * Whether visitors without an account may see the library: the server is
+   * public and its owner shares it. Read again on every call.
+   */
+  guestsSeeLibrary(): boolean;
   /** Call with `server.address()` once connections are accepted; starts background work. */
   listening(local: LocalAddress): void;
 };
@@ -100,6 +105,10 @@ export async function createCore(options: CoreOptions): Promise<Core> {
       const response = await router.handle(request, ctx);
       const signsIn = request.method === "POST" && pathOf(request) === "/api/passkey/login/verify";
       return response && signsIn ? mesh.signedInHere(request, response) : response;
+    },
+    guestsSeeLibrary() {
+      const { mode, capabilities } = settings.get();
+      return mode === "public" && capabilities.library;
     },
     listening(local) {
       remote.listening(local);

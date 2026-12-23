@@ -1,0 +1,91 @@
+# Checks the packages under spilled/ and builds their container image.
+# Publishes nothing and needs no secrets.
+name: spilled
+
+on:
+  push:
+    paths: ["spilled/**", ".github/workflows/spilled.yml"]
+  pull_request:
+    paths: ["spilled/**", ".github/workflows/spilled.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Branches carry one, two or all three packages.
+  packages:
+    # Pull requests from this repository already ran for their push.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      list: ${{ steps.find.outputs.list }}
+      all: ${{ steps.find.outputs.all }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: find
+        run: |
+          list=$(for name in core media app; do if [ -f "spilled/$name/package.json" ]; then echo "$name"; fi; done | jq -Rnc '[inputs]')
+          echo "list=$list" | tee -a "$GITHUB_OUTPUT"
+          echo "all=$(jq -n --argjson list "$list" '$list | length == 3')" | tee -a "$GITHUB_OUTPUT"
+
+  check:
+    needs: packages
+    if: needs.packages.outputs.list != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.packages.outputs.list) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: spilled/${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: spilled/${{ matrix.package }}/package-lock.json
+      # The app has a test of the whole server, which runs when all are built.
+      - name: Build the other packages
+        if: matrix.package == 'app' && needs.packages.outputs.all == 'true'
+        working-directory: spilled
+        run: |
+          for name in core media; do
+            npm --prefix "$name" ci --no-audit --no-fund
+            npm --prefix "$name" run build
+          done
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+      - run: npm run build
+      - run: npm test
+
+  image:
+    needs: [packages, check]
+    if: needs.packages.outputs.all == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: docker build -f core/Dockerfile -t spilled-cinema:ci .
+        working-directory: spilled
+      - name: Follow DEPLOY.md with made-up data
+        working-directory: spilled/core
+        run: |
+          npm ci --no-audit --no-fund
+          node test/image.ts spilled-cinema:ci

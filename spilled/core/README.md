@@ -33,6 +33,8 @@ server.listen(3030, () => core.listening(server.address() as AddressInfo));
 
 Compress pages in the server entry if you like, but leave answers alone that already have a `content-encoding`, and never compress `text/event-stream`.
 
+`core.guestsSeeLibrary()` says whether visitors without an account may see the library right now. Pass it to media as `guestsSeeLibrary: () => core.guestsSeeLibrary()`.
+
 `relink(items)` finds the sites that carry each saved title and returns `{ linked, updates: [{ item, patch }] }`. Core calls it 20 seconds after start, then daily, and on `POST /api/library/link`. Without it that route answers 503.
 
 ## Settings
@@ -50,6 +52,8 @@ Compress pages in the server entry if you like, but leave answers alone that alr
 | `SPILLED_ALLOW_PRIVATE_PROXY=1` | Lets other servers have private addresses and plain http. Only for trying the network out on one computer. |
 | `SPILLED_REMOTE_RECEIVER_URL` / `_PORT` | Health address of the infrared receiver. Default `http://127.0.0.1:8765/health`. |
 | `SPILLED_ENV_FILE` | File with `KEY=value` lines. Default: `.env.local` and `.env` in the working directory. |
+
+Running it in a container, switching over from the Rust server and switching back: [DEPLOY.md](DEPLOY.md).
 
 ## Bringing data over from an older server
 

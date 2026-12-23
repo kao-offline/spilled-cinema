@@ -287,6 +287,27 @@ const echo: Service = {
   close: async () => {},
 };
 
+test("guests see the library as soon as the owner shares it, and no longer", async (t) => {
+  const site = await openSite(t);
+  const owner = await withOwner(site);
+  const guest = site.browser("198.51.100.9");
+  const change = async (mode: string, library: boolean) => {
+    const capabilities = { search: true, stream: true, library, relay: true };
+    assert.ok((await owner.send("PUT", "/api/admin/settings", { name: "X", mode, capabilities })).status < 300);
+    // What the getter says is what the guard does.
+    const refused = (await guest.get("/media/x")).status === 401;
+    assert.equal(site.core.guestsSeeLibrary(), !refused);
+    return site.core.guestsSeeLibrary();
+  };
+  assert.equal(site.core.guestsSeeLibrary(), false, "a new server is private");
+  assert.equal(await change("public", true), true);
+  assert.equal(await change("private", true), false);
+  assert.equal(await change("public", false), false);
+  assert.equal(await change("public", true), true);
+  await site.restart();
+  assert.equal(site.core.guestsSeeLibrary(), true);
+});
+
 test("guests of a public node are limited to its capabilities and rate", async (t) => {
   const site = await openSite(t, {}, [echo]);
   const owner = await withOwner(site);
