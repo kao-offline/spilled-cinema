@@ -40,8 +40,16 @@ const MAX_BATCH = 500;
 
 type Pending = { ops: ListOp[]; progress: ProgressMap };
 /** What the server sends with Home, before the whole vault is here. */
-export type VaultSeed = { upNext: Progress[]; list: LibraryItem[] };
+export type VaultSeed = {
+	upNext: Progress[];
+	list: LibraryItem[];
+	/** Of the title at the top, so its button already says "Resume". */
+	progress?: ProgressMap;
+};
 const NOTHING: VaultSeed = { upNext: [], list: [] };
+
+/** The title at the top of Home: the newest one with a picture. */
+export const topTitle = (list: readonly LibraryItem[]) => list.find((item) => item.provider && item.backdrop);
 
 /**
  * Saved titles and watch positions of the chosen profile.
@@ -84,7 +92,9 @@ export class Vault {
 	readonly list = $derived(
 		this.#ops.reduce(applyOp, this.loaded ? this.#baseList : this.#seed.list)
 	);
-	readonly progress = $derived(mergeProgress(this.#baseProgress, this.#unsent));
+	readonly progress = $derived(
+		mergeProgress(this.loaded ? this.#baseProgress : (this.#seed.progress ?? {}), this.#unsent)
+	);
 	readonly favorites = $derived(this.list.filter((i) => i.favorite));
 	readonly upNext = $derived(this.loaded ? upNext(this.progress, this.list) : this.#seed.upNext);
 

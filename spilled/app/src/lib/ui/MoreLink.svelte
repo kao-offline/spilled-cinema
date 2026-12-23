@@ -23,7 +23,8 @@
 		align-items: center;
 		gap: var(--space-2xs);
 		padding: var(--space-m) var(--space-s) var(--space-m) var(--space-m);
-		margin-right: calc(-1 * var(--space-s));
+		/* A big place to tap, which takes no room from the heading beside it. */
+		margin: calc(-1 * var(--space-m)) calc(-1 * var(--space-s)) calc(-1 * var(--space-m)) 0;
 		border-radius: var(--pill);
 	}
 	@media (hover: hover) {

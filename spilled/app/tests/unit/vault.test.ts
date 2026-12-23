@@ -2,8 +2,9 @@ import { flushSync } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiError } from '../../src/lib/api/request.ts';
 import type { ProfileState, Progress, Title } from '../../src/lib/api/types.ts';
+import { titleFromItem } from '../../src/lib/api/format.ts';
 import { vaultSeed } from '../../src/lib/vault/seed.ts';
-import { nextUp, upNext, Vault, type VaultDisk } from '../../src/lib/vault/vault.svelte.ts';
+import { nextUp, topTitle, upNext, Vault, type VaultDisk } from '../../src/lib/vault/vault.svelte.ts';
 import { ENTRIES, makeData } from '../../fixtures/data.ts';
 import { fakeServer } from './server.ts';
 
@@ -239,9 +240,14 @@ it('shows the seed until the real vault is there, then the same things', async (
 	vault.seed(vaultSeed(await state()));
 	const seeded = { next: vault.upNext, slugs: vault.list.map((i) => i.slug) };
 	expect(seeded.next).toHaveLength(1);
+	const top = topTitle(vault.list)!;
+	const play = () => nextUp(titleFromItem(topTitle(vault.list)!)!, (code) => vault.progressFor(top, code));
+	const before = play();
+	expect(before).toMatchObject({ code: 's01e03', resume: true });
 	await vault.open(PROFILE);
 	flushSync();
 	expect(vault.upNext).toEqual(seeded.next);
+	expect(play()).toEqual(before);
 	expect(vault.list.map((i) => i.slug)).toEqual(seeded.slugs);
 });
 

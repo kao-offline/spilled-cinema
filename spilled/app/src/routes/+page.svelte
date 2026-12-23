@@ -14,14 +14,14 @@
 	import PageState from '#lib/ui/PageState.svelte';
 	import Problem from '#lib/ui/Problem.svelte';
 	import Row from '#lib/ui/Row.svelte';
-	import { nextUp } from '#lib/vault/vault.svelte.ts';
+	import { nextUp, topTitle } from '#lib/vault/vault.svelte.ts';
 
 	let { data } = $props();
 	const vault = $derived(data.vault);
 	const rest = later();
 
 	/** The newest saved title with a picture, or something popular for a new visitor. */
-	const saved = $derived(vault.list.find((item) => item.provider && item.backdrop));
+	const saved = $derived(topTitle(vault.list));
 	const popular = $derived(
 		saved ? undefined : data.discover.data?.rails.flatMap((rail) => rail.items).find((item) => item.backdrop)
 	);

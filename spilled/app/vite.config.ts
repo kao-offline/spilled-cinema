@@ -22,6 +22,10 @@ const theme = (): Plugin => ({
 const CORE =
 	/[\\/]src[\\/]lib[\\/](api|auth|design|glass|remote|ui|vault|\w+\.ts|\w+\.svelte\.ts)|[\\/]node_modules[\\/](svelte|@sveltejs)[\\/]/;
 
+/** Most screens have some of these, Home has none. */
+const LISTS =
+	/[\\/]src[\\/]lib[\\/]ui[\\/](Choice|Field|Form|List|ListItem|MediaItem|Meter|Options|Panel|PictureChoice|Section|Shelf|Switch)\.svelte/;
+
 export default defineConfig(({ command }) => ({
 	// The glass lab is for development. `SPILLED_LAB=1` puts it into a build, to measure it.
 	define: { __LAB__: JSON.stringify(command === 'serve' || process.env.SPILLED_LAB === '1') },
@@ -30,8 +34,8 @@ export default defineConfig(({ command }) => ({
 		sveltekit({
 			adapter: adapter({ precompress: true }),
 			compilerOptions: { runes: true },
-			// Small stylesheets travel in the page instead of holding up the first paint.
-			inlineStyleThreshold: 5000,
+			// Stylesheets travel in the page instead of holding up the first paint.
+			inlineStyleThreshold: 30_000,
 			// The offline shell stands in for any address, so its links must not depend on one.
 			paths: { relative: false }
 		})
@@ -50,7 +54,7 @@ export default defineConfig(({ command }) => ({
 								// its own version and reloads for ever.
 								{ name: 'payload', test: /[\\/]runtime[\\/]client[\\/]payload\.js|vite[\\/]preload-helper/, priority: 1 },
 								// What nearly every screen uses comes as one file instead of thirty tiny ones.
-								{ name: 'core', test: CORE, minShareCount: 3 }
+								{ name: 'core', test: (id: string) => CORE.test(id) && !LISTS.test(id), minShareCount: 3 }
 							]
 						}
 					}

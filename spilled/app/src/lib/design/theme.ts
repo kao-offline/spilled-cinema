@@ -63,7 +63,7 @@ export const COLORS = {
 
 /* --------------------------------------------------------------------- type */
 
-export const FONT = "'DM Sans', system-ui, sans-serif";
+export const FONT = "'DM Sans', 'DM Sans stand-in', system-ui, sans-serif";
 
 export type TypeStyle = {
 	size: Sized<number>;
