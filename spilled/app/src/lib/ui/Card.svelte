@@ -4,6 +4,8 @@
 		href: string;
 		title: string;
 		note?: string | null | undefined;
+		/** A line below the name of a wide picture. */
+		about?: string | undefined;
 		image?: string | null | undefined;
 		progress?: number | undefined;
 		/** For a title without a wide picture. */
@@ -63,7 +65,8 @@
 		<span class={['caption', { posters: kind === 'poster' }]}>
 			{#if card}
 				<span class={['line', kind === 'still' ? 'type-label' : 'type-action']}>{card.title}</span>
-				{#if kind !== 'still'}<span class="type-small text-soft line">{card.note || ' '}</span>{/if}
+				{#if kind !== 'still'}<span class="type-small text-soft line">{card.note || ' '}</span>
+				{:else if card.about}<span class="type-meta text-muted line">{card.about}</span>{/if}
 			{:else}
 				<span class="bar long"></span>
 				{#if kind !== 'still'}<span class="bar"></span>{/if}

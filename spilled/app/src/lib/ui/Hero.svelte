@@ -107,11 +107,15 @@
 		display: var(--home-text);
 		max-width: var(--home-text-width);
 	}
+	/* On a TV only the one thing to press. The rest is in the menu. */
+	:global([data-size='tv']) .home .buttons > :global(:nth-child(n + 2)) {
+		display: none;
+	}
 	.buttons {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-m);
+		gap: var(--action-gap);
 		margin-top: var(--hero-gap);
 	}
 </style>

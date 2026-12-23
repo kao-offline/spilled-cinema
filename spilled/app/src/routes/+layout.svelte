@@ -86,7 +86,7 @@
 		}
 		const keys = (event: KeyboardEvent) => isTv() && !watching && arrowKey(event);
 		addEventListener('keydown', keys);
-		if (isTv()) focusPage();
+		if (isTv() && !watching) focusPage();
 		const stopPrefetch = prefetchOnIntent();
 		return () => {
 			stopGlass();

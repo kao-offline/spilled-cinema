@@ -152,7 +152,7 @@
 <!-- The buttons do everything too. This is the picture itself. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div
-	class={['skin', { shown }]}
+	class={['skin', { shown, covered: sheet !== undefined || announced }]}
 	bind:this={root}
 	data-phase={now.phase}
 	data-mode={screen.mode}
@@ -312,8 +312,14 @@
 		visibility: hidden;
 	}
 	.skin:not(.shown) :is(.shade, .name, .timeline),
-	.skin:not(.shown) .part :global(.glass) {
+	.skin:not(.shown) .part :global(.glass),
+	.covered :is(.name, .timeline),
+	.covered :is(.transport, .options) :global(.glass) {
 		opacity: 0;
+	}
+	/* Beside something that is open, only the way back stays. */
+	.covered :is(.transport, .name, .timeline, .options) {
+		visibility: hidden;
 	}
 	.picture,
 	.shade {
@@ -386,7 +392,7 @@
 	.offers {
 		position: absolute;
 		right: var(--side);
-		bottom: calc(var(--foot) + var(--player-options-height) + var(--player-name-foot));
+		bottom: calc(var(--foot) + var(--player-options-height) + var(--player-offer-foot));
 		display: grid;
 		justify-items: end;
 		gap: var(--space-m);
@@ -404,13 +410,19 @@
 		transition: transform var(--time-calm) var(--time-ease);
 	}
 	.shown .cues {
-		transform: translateY(calc(-1 * (var(--player-options-height) + var(--player-name-foot) + var(--line-head))));
+		transform: translateY(calc(-1 * (var(--player-options-height) + var(--player-cue-foot))));
 	}
 	/* A phone on its side: everything along the top, only the line at the bottom. */
 	@container player (max-height: 479px) {
 		.skin {
 			--player-options-height: var(--player-small-options);
 			--player-option: var(--player-small-option);
+			--round-size: var(--player-small-round);
+			--player-play: var(--player-small-play);
+			--player-seek: var(--player-small-seek);
+			--player-gap: var(--player-small-gap);
+			--bar-back-top: var(--player-small-top);
+			--side: max(var(--player-small-side), env(safe-area-inset-left), env(safe-area-inset-right));
 			--foot: calc(var(--space-s) + env(safe-area-inset-bottom));
 		}
 		.name {

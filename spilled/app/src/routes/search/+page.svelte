@@ -3,7 +3,7 @@
 	import { onMount } from 'svelte';
 	import { fold, placesToWatch } from '#lib/api/format.ts';
 	import { getPref, setPref } from '#lib/prefs.ts';
-	import { hitCard, itemStill, tmdbCard, tmdbStill } from '#lib/ui/cards.ts';
+	import { hitCard, itemAbout, itemStill, tmdbCard, tmdbStill } from '#lib/ui/cards.ts';
 	import Field from '#lib/ui/Field.svelte';
 	import ListItem from '#lib/ui/ListItem.svelte';
 	import NoSources from '#lib/ui/NoSources.svelte';
@@ -68,6 +68,7 @@
 		<Field
 			label="Search films and series"
 			icon="search"
+			size="search"
 			type="search"
 			name="q"
 			value={typed}
@@ -81,7 +82,7 @@
 	</form>
 
 	{#if saved.length}
-		<Row title="In your vault" kind="still" all cards={saved.map(itemStill)} eager={3} />
+		<Row title="In your vault" kind="still" all cards={saved.map((item) => ({ ...itemStill(item), about: itemAbout(item).filter(Boolean).join(' · ') }))} eager={3} />
 	{/if}
 	{#if data.results}
 		<NoSources providers={data.providers} />

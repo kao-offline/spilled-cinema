@@ -77,6 +77,7 @@
 		border-radius: var(--pill);
 		background: var(--primary);
 		color: var(--ink);
+		text-shadow: none;
 		transition:
 			scale var(--time-quick) var(--time-ease),
 			background-color var(--time-quick);

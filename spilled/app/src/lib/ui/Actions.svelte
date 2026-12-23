@@ -25,7 +25,7 @@
 		size = 'action',
 		flat = false,
 		label
-	}: { actions: Action[]; size?: 'action' | 'small' | 'bar' | 'player'; flat?: boolean; label?: string } = $props();
+	}: { actions: Action[]; size?: 'action' | 'small' | 'bar' | 'player' | 'pad'; flat?: boolean; label?: string } = $props();
 </script>
 
 <Glass {flat} role={label ? 'group' : undefined} aria-label={label}>
@@ -70,10 +70,19 @@
 		padding-inline: var(--space-s);
 		--cell: var(--player-option);
 	}
+	/* As wide as the pad of a remote above it. */
+	.pad {
+		width: var(--pad-size);
+		height: var(--player-options-height);
+		padding-inline: var(--space-s);
+		--cell: 25%;
+	}
 	a,
 	button {
 		display: grid;
-		flex: 0 1 var(--cell);
+		flex: 0 1 auto;
+		width: var(--cell);
+		min-width: 0;
 		place-items: center;
 		margin-block: var(--space-2xs);
 		border-radius: var(--pill);

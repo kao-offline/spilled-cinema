@@ -274,6 +274,17 @@ export function fixtureBackend(options: FixtureOptions = {}): Backend {
 					network: 'fixture'
 				});
 			case 'remote':
+				if (path[1] === 'command') return Response.json({ delivered: true });
+				if (path[1] === 'events') {
+					return new Response('retry: 60000\n\n', { headers: { 'content-type': 'text/event-stream' } });
+				}
+				if (path[1] === 'watch') {
+					const state = { title: 'Silent Harbour', episode: 'S1 E3', playing: true, time: 40, duration: 90 };
+					return new Response(`event: state\ndata: ${JSON.stringify(state)}\n\n`, {
+						headers: { 'content-type': 'text/event-stream' }
+					});
+				}
+				if (path[1] === 'qr.svg') return new Response(CODE, { headers: { 'content-type': 'image/svg+xml' } });
 				return Response.json({
 					token: 'fixture',
 					url: 'http://localhost/remote?token=fixture',
@@ -526,6 +537,11 @@ const newProfile = (user: User): Profile => ({
 	color: '#d9f680',
 	account: user.id
 });
+
+/** Looks like a code to scan. */
+const CODE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21"><path d="${Array.from({ length: 441 }, (_, n) =>
+	(n * n + 7 * n) % 5 < 2 ? `M${n % 21} ${Math.floor(n / 21)}h1v1h-1z` : ''
+).join('')}"/></svg>`;
 
 const languagesOf = (kind: string) => (kind === 'movie' ? [ENGLISH] : [CZECH, ENGLISH]);
 

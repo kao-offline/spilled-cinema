@@ -60,9 +60,11 @@
 			<div class="tools">
 				{#if more}<MoreLink {...more} />{/if}
 				{#if refresh}
-					<IconButton icon="refresh-cw" label="Refresh" size="small" onclick={refresh.onclick} busy={refresh.busy} />
+					<span class="refresh">
+						<IconButton icon="refresh-cw" label="Refresh" size="small" onclick={refresh.onclick} busy={refresh.busy} />
+					</span>
 				{/if}
-				{#if !all && (ends.before || ends.after)}
+				{#if !all && !waiting && (ends.before || ends.after)}
 					<span class="arrows"><Actions size="small" flat={kind !== 'up-next'} actions={arrows} /></span>
 				{/if}
 			</div>
@@ -144,7 +146,7 @@
 			display: none;
 		}
 	}
-	:global([data-size='tv']) .arrows {
+	:global([data-size='tv']) :is(.arrows, .refresh) {
 		display: none;
 	}
 </style>

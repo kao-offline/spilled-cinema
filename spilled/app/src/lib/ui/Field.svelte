@@ -5,20 +5,22 @@
 	import type { IconName } from './icons.ts';
 
 	/** Something to type in. Its name shows inside until there is text, and is always there for screen readers. */
-	interface Props extends Omit<HTMLInputAttributes, 'class' | 'style' | 'placeholder'> {
+	interface Props extends Omit<HTMLInputAttributes, 'class' | 'style' | 'placeholder' | 'size'> {
 		label: string;
 		icon?: IconName;
 		hint?: string;
 		value?: string;
 		flat?: boolean;
+		/** `search` is the one a whole page is about. */
+		size?: 'normal' | 'search';
 		input?: HTMLInputElement;
 	}
-	let { label, icon, hint, value = $bindable(), flat = false, input = $bindable(), ...rest }: Props = $props();
+	let { label, icon, hint, value = $bindable(), flat = false, size = 'normal', input = $bindable(), ...rest }: Props = $props();
 	const id = $props.id();
 </script>
 
-<div>
-	<Glass radius="var(--field-radius)" {flat} wide>
+<div class={size}>
+	<Glass radius={size === 'search' ? 'var(--search-radius)' : 'var(--field-radius)'} {flat} wide>
 		<label>
 			{#if icon}<Icon name={icon} />{/if}
 			<span class="unseen">{label}</span>
@@ -44,12 +46,18 @@
 		padding-inline: var(--field-pad);
 		cursor: text;
 	}
+	.search label {
+		height: var(--search-height);
+	}
 	input {
 		flex: 1;
 		min-width: 0;
 		height: 100%;
-		outline: none;
 		appearance: none;
+	}
+	/* The ring goes around the whole field. */
+	:global(:root) input:focus {
+		outline: none;
 	}
 	input::-webkit-search-cancel-button {
 		display: none;
@@ -58,7 +66,8 @@
 		color: var(--text-soft);
 		opacity: 1;
 	}
-	div:has(input:focus-visible) > :global(.glass) {
+	div:has(input:focus-visible) > :global(.glass),
+	:global([data-size='tv']) div:has(input:focus) > :global(.glass) {
 		outline: var(--focus-width) solid var(--focus);
 		outline-offset: var(--focus-gap);
 	}

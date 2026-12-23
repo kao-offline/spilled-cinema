@@ -57,12 +57,40 @@ export function arrowKey(event: KeyboardEvent): void {
 	step(direction);
 }
 
-/** Puts the focus on the main thing of a new page. */
+const best = (main: Element) =>
+	main.querySelector<HTMLElement>('[data-up-next] a') ??
+	main.querySelector<HTMLElement>('[data-first], form input') ??
+	main.querySelector<HTMLElement>('a[href], button, input');
+
+let stopSettling = () => {};
+
+/**
+ * Puts the focus on the main thing of a new page. While the page is still filling up, that can
+ * be replaced, or something better can come, so it looks again until someone uses the remote.
+ */
 export function focusPage(): void {
-	tvDock.open = false;
 	const main = document.querySelector('main');
 	if (!main || main.contains(document.activeElement)) return;
-	(main.querySelector<HTMLElement>('[data-first]') ?? main.querySelector<HTMLElement>('a[href], button, input'))?.focus({
-		preventScroll: true
-	});
+	stopSettling();
+	tvDock.open = false;
+	let chosen: HTMLElement | null = null;
+	const choose = () => {
+		const now = document.activeElement;
+		if (now && now !== document.body && now !== chosen) return stopSettling();
+		const next = best(main);
+		if (!next || next === now) return;
+		chosen = next;
+		next.focus({ preventScroll: true });
+	};
+	const observer = new MutationObserver(choose);
+	const timer = setTimeout(() => stopSettling(), 8000);
+	const abort = new AbortController();
+	stopSettling = () => {
+		clearTimeout(timer);
+		observer.disconnect();
+		abort.abort();
+	};
+	addEventListener('keydown', () => stopSettling(), { capture: true, signal: abort.signal });
+	observer.observe(main, { childList: true, subtree: true });
+	choose();
 }

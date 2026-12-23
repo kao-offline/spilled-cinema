@@ -46,9 +46,12 @@
 	}
 	div {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		justify-items: start;
 		gap: var(--space-l);
 		padding: var(--space-xl);
+		--button-width: var(--next-button);
+		--button-pad: var(--space-m);
 	}
 	.art {
 		width: var(--next-art);

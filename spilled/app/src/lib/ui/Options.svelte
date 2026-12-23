@@ -51,7 +51,7 @@
 		min-height: var(--sheet-row);
 		align-items: center;
 		gap: var(--space-m);
-		margin-bottom: var(--space-2xs);
+		margin-bottom: var(--sheet-row-gap);
 		padding: var(--space-xs) var(--space-m);
 		border-radius: var(--option-radius);
 		text-align: left;

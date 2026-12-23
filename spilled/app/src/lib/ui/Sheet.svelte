@@ -149,6 +149,7 @@
 		}
 	}
 	.rows {
+		--list-pad: var(--space-m);
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		padding: var(--space-xs) var(--sheet-pad) var(--sheet-pad);

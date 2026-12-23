@@ -63,7 +63,7 @@
 	{:else}
 		<Pad onpress={press} />
 		<Actions
-			size="player"
+			size="pad"
 			label="Playback"
 			actions={[
 				{ icon: 'arrow-left', label: 'Back on the TV', onclick: () => void press('back') },

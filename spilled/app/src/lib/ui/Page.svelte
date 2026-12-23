@@ -4,6 +4,7 @@
 	import type { Vault } from '../vault/vault.svelte.ts';
 	import Backdrop from './Backdrop.svelte';
 	import Logo from './Logo.svelte';
+	import { dockPlace } from './navigation.ts';
 
 	/** Every page: its picture, its name, its sections with the same space between them, and room for the dock. */
 	interface Props {
@@ -32,13 +33,13 @@
 <svelte:head><title>{tab && `${tab} · `}Spilled Cinema</title></svelte:head>
 
 <Backdrop url={picture} kind={kind === 'home' || kind === 'title' ? kind : 'page'} priority={Boolean(hero)} />
-<main class={[kind, { below: hero }]}>
+<main class={[kind, { plain: !dockPlace(page.url.pathname) }]}>
 	{#if kind === 'side'}<a class="logo" href="/" aria-label="Spilled Cinema"><Logo /></a>{/if}
 	{#if hero}
 		{@render hero()}
 	{:else}
-		<div class={['head', { unseen: quiet }]}>
-			<h1 class="type-title">{title}</h1>
+		<div class={['head', { unseen: quiet, noted: note }]}>
+			<h1 class={kind === 'side' || kind === 'form' ? 'type-form-title' : 'type-title'}>{title}</h1>
 			{#if note}<p class="type-meta text-muted">{note}</p>{/if}
 		</div>
 	{/if}
@@ -54,6 +55,12 @@
 		min-height: 100dvh;
 		padding: calc(var(--page-top) + env(safe-area-inset-top)) var(--page-margin)
 			calc(var(--page-end) + env(safe-area-inset-bottom));
+	}
+	.plain {
+		padding-bottom: calc(var(--page-end-plain) + env(safe-area-inset-bottom));
+	}
+	main > :global(.tabs) {
+		margin-bottom: calc(var(--tabs-gap) - var(--section-gap));
 	}
 	.narrow {
 		grid-template-columns: minmax(0, var(--text-width));
@@ -90,6 +97,9 @@
 		position: absolute;
 		top: calc(var(--bar-back-top) + env(safe-area-inset-top));
 		left: var(--page-margin);
+		display: grid;
+		height: var(--round-size);
+		align-items: center;
 	}
 	.head {
 		display: grid;
@@ -98,6 +108,9 @@
 	.page .head,
 	.narrow .head {
 		margin-bottom: calc(var(--space-l) - var(--section-gap));
+	}
+	.noted {
+		padding-bottom: var(--space-xl);
 	}
 	@media (max-width: 719px) {
 		.side,

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import Icon from './Icon.svelte';
 	import Picture from './Picture.svelte';
 	import Progress from './Progress.svelte';
 
@@ -28,6 +29,8 @@
 		<span class="art">
 			{#if image}
 				<Picture url={image} role="still" sizes="(min-width: 720px) 232px, 122px" width={232} height={131} />
+			{:else if size === 'file'}
+				<Icon name="film" />
 			{/if}
 			{#if watched}<span class="seen"><Progress value={watched} label="Watched" /></span>{/if}
 		</span>
@@ -61,8 +64,10 @@
 	}
 	.art {
 		position: relative;
+		display: grid;
 		flex: none;
 		width: var(--media-still);
+		place-items: center;
 		aspect-ratio: 16 / 9;
 		overflow: hidden;
 		border-radius: var(--still-radius);

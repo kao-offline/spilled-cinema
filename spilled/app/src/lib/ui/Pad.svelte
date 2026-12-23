@@ -27,6 +27,7 @@
 		display: grid;
 		width: var(--pad-size);
 		height: var(--pad-size);
+		--icon: var(--pad-icon);
 		grid-template: '. up .' 1fr 'left ok right' var(--pad-ok) '. down .' 1fr / 1fr var(--pad-ok) 1fr;
 	}
 	button {

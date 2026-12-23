@@ -80,6 +80,8 @@ export const TYPE = {
 	'hero-long': { size: [34, 56, 76], line: [42, 70, 94], weight: 700, tracking: -0.04 },
 	/** The name of a page. */
 	title: { size: [34, 46, 60], line: [44, 60, 76], weight: 700, tracking: -0.04 },
+	/** The same where a form stands at the side. */
+	'form-title': { size: [34, 36, 44], line: [44, 46, 58], weight: 700, tracking: -0.04 },
 	/** Above a row or a panel. */
 	head: { size: [22, 28, 34], line: [30, 36, 44], weight: 700, tracking: -0.035 },
 	/** On a picture, and the name of an episode. */
@@ -125,8 +127,12 @@ export const LENGTHS = {
 	'page-top': [96, 146, 180],
 	/** What the dock needs at the end of a page. */
 	'page-end': [120, 140, 200],
+	/** The end of a page without a dock. */
+	'page-end-plain': [48, 64, 96],
 	'backdrop-height': [490, 700, 860],
 	'section-gap': [46, 56, 72],
+	/** The same below tabs that choose what the page shows. */
+	'tabs-gap': [26, 34, 44],
 	/** From a heading to what it is about. */
 	'head-gap': [18, 20, 28],
 	'text-width': [560, 640, 960],
@@ -151,7 +157,9 @@ export const LENGTHS = {
 	'main-button-width': [184, 218, 327],
 	/** Glass buttons beside them: a pill that holds icons, or one round button. */
 	'action-height': [56, 56, 84],
-	'action-width': [58, 58, 88],
+	'action-width': [60, 60, 90],
+	/** Between the main button and the pill beside it. */
+	'action-gap': [13, 18, 27],
 	'round-size': [46, 56, 80],
 	'small-round-size': [44, 48, 72],
 	icon: [22, 22, 32],
@@ -159,7 +167,7 @@ export const LENGTHS = {
 
 	/* Tabs */
 	'tabs-height': [50, 56, 76],
-	'tab-width': [90, 157, 240],
+	'tab-width': [90, 177, 266],
 	'tabs-pad': 5,
 
 	/* Dock */
@@ -191,7 +199,7 @@ export const LENGTHS = {
 	],
 	/** Posters of a whole page: as many as fit. */
 	'poster-least': ['30%', 190, '18%'],
-	'still-least': ['100%', 300, '30%'],
+	'still-least': ['100%', 410, '40%'],
 	/** Someone's photo on their page. */
 	'portrait-width': [128, 200, 300],
 	'caption-gap': [10, 10, 14],
@@ -222,17 +230,18 @@ export const LENGTHS = {
 	'sheet-width': [354, 590, 860],
 	'sheet-height': [640, 700, 860],
 	'sheet-pad': [18, 26, 40],
-	'sheet-row': [44, 44, 76],
+	'sheet-row': [44, 48, 76],
+	'sheet-row-gap': [9, 9, 8],
 	'menu-row': [52, 52, 82],
 	'field-height': [60, 60, 92],
 	'field-pad': [18, 20, 32],
-	'search-width': [354, 720, 1200],
+	/** The field that the search page is about. */
+	'search-height': [58, 76, 104],
 
 	/* Home and the pages of titles */
 	'home-height': [585, 900, 1080],
-	'home-top': [270, 188, 190],
+	'home-top': [270, 188, 206],
 	'home-width': [354, 714, 1070],
-	'home-foot': [42, 60, 64],
 	'title-height': [534, 690, 840],
 	'title-top': [216, 250, 300],
 	'home-text-width': [354, 600, 760],
@@ -251,18 +260,30 @@ export const LENGTHS = {
 	/** The same on a phone that lies on its side. */
 	'player-small-option': 46,
 	'player-small-options': 52,
+	'player-small-round': 48,
+	'player-small-play': 76,
+	'player-small-seek': 54,
+	'player-small-gap': 26,
+	'player-small-top': 18,
+	'player-small-side': 28,
 	/** From the row of options up to the film's name. */
 	'player-name-foot': [92, 81, 112],
+	/** And up to "Skip intro", which has no room beside the name on a phone. */
+	'player-offer-foot': [164, 81, 112],
+	/** And up to subtitles, while the controls show. */
+	'player-cue-foot': [236, 164, 216],
 	'timeline-height': [6, 6, 9],
 	'timeline-knob': [16, 16, 24],
 	/** The next episode, in a corner of the screen. */
 	'next-width': [354, 620, 760],
 	'next-art': [306, 408, 474],
 	'next-foot': [30, 58, 58],
+	'next-button': [138, 174, 222],
 
 	/* Remote control */
 	'pad-size': [282, 320, 480],
 	'pad-ok': [112, 128, 190],
+	'pad-icon': [32, 34, 50],
 	'qr-size': [220, 240, 360]
 } as const satisfies Record<string, Sized<number | string>>;
 
@@ -274,7 +295,8 @@ export const RADII = {
 	'panel-radius': [20, 28, 40],
 	'option-radius': [14, 16, 24],
 	'sheet-radius': [28, 32, 48],
-	'field-radius': [22, 24, 36]
+	'field-radius': [22, 24, 36],
+	'search-radius': [29, 38, 52]
 } as const satisfies Record<string, Sized<number>>;
 
 /** The white line around what a keyboard or remote is on. */

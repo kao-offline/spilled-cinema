@@ -21,12 +21,32 @@ npm run build && SPILLED_FIXTURES=1 npm start    # PORT 3000, HOST 0.0.0.0
 
 - `src/lib/api`: typed client. `reads()` answers from cache and refreshes behind it, `actions` change things.
 - `src/lib/vault`: a profile's titles and positions. Changes show at once, wait while offline, and are undone if the server refuses.
-- `src/lib/player`: `PlayerEngine` does the work and knows nothing about looks. `Player.svelte` takes the skin as a snippet.
+- `src/lib/player`: `PlayerEngine` does the work and knows nothing about looks. `Player.svelte` puts `Skin.svelte`, the controls, over it.
 - `src/service-worker`: starts the app offline. Pages always come from the server when it answers.
-- `src/lib/glass`: the glass material and the springs. No page uses it yet.
+- `src/lib/design`: the theme. `src/lib/ui`: the components. `src/lib/glass`: the glass material and the springs.
+- `src/lib/remote`: phones as a remote, and moving around with arrow keys on a TV.
 - `server`: the entry point. `fixtures`: a stand-in for `spilled/core` and `spilled/media`.
 
-Pages are plain HTML until their design is approved.
+## Changing how it looks
+
+Phone, computer and TV are the same pages and components with different sizes. One change shows everywhere.
+
+| To change | Edit |
+|---|---|
+| A colour, type size, distance, radius, shadow, speed or anything about the glass | `src/lib/design/theme.ts`. Three values in a row are phone, computer, TV |
+| The font | `src/lib/design/font` and the top of `src/lib/design/theme.css` |
+| How a button, card, row, sheet, tab, field, the dock or the top bar is built | its file in `src/lib/ui` |
+| The controls of the player | `src/lib/player/Skin.svelte`, `Timeline.svelte`, `UpNext.svelte` |
+| What a page shows, and in which order | its `+page.svelte` in `src/routes` |
+| The places in the dock and which pages have it | `src/lib/ui/navigation.ts` |
+| What cards say | `src/lib/ui/cards.ts` |
+| An icon | `src/lib/ui/icons.ts` |
+
+Every value in `theme.ts` is a CSS variable of the same name: `card-radius` is `var(--card-radius)`, the type style `head` is the class `type-head`. Pages and components have no values of their own: `npm test` fails when one does, and when `theme.ts` has a value that nothing uses.
+
+`/lab/ui` shows every component in every state, at all three sizes beside each other. Start it like the glass lab below.
+
+To see the TV version in any browser, turn on Settings › TV mode. Arrow keys, Enter and Escape are its remote.
 
 ## Glass lab
 
