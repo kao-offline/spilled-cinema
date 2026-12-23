@@ -117,7 +117,8 @@
 		// Leaves faster than it comes, or two pages would show through each other.
 		wide.feel = wide.target ? FEEL.smooth : [1600, 80];
 		const fading = wide.step(seconds, 0.004);
-		openLayer(1, landed ? undefined : part > 0.5);
+		// The shader gets its new pictures after this, and that takes it a moment.
+		openLayer(1, moving || fading ? part > 0.5 : undefined);
 		sheet.style.pointerEvents = open.target ? '' : 'none';
 		ground.style.opacity = `${within(part * 1.4)}`;
 
