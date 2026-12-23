@@ -1,13 +1,22 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import Glass from '#lib/glass/Glass.svelte';
 	import { backdrop, openLayer, shadeStyle, type Shade } from '#lib/glass/backdrop.ts';
 	import { FEEL, Spring, animate, reducedMotion } from '#lib/glass/spring.ts';
 	import Icon from './Icon.svelte';
 	import type { Title } from './media.ts';
 
-	/** The poster grows into its page: one spring moves the opening and the poster together. */
-	let { title, from, onclosed }: { title: Title; from: HTMLElement; onclosed: () => void } = $props();
+	/**
+	 * The poster flies to its place in its page. While it does, only transforms and opacities
+	 * change, which the graphics chip can do alone. The wide picture comes once it has landed.
+	 */
+	interface Props {
+		title: Title;
+		from: HTMLElement;
+		onclosing: () => void;
+		onclosed: () => void;
+	}
+	let { title, from, onclosing, onclosed }: Props = $props();
 
 	const HERO_SHADE: Shade = [
 		[0, 0.1],
@@ -23,33 +32,57 @@
 	let phone = $state(innerWidth < 720);
 
 	let sheet = $state<HTMLElement>();
-	let slot = $state<HTMLElement>();
+	let ground = $state<HTMLElement>();
 	let poster = $state<HTMLElement>();
 	let hero = $state<HTMLElement>();
-	let text = $state<HTMLElement>();
+	let picture = $state<HTMLImageElement>();
+	let cover = $state<HTMLElement>();
+	let words = $state<HTMLElement>();
+	let actions = $state<HTMLElement>();
 	let fade = $state<HTMLElement>();
 	let back = $state<HTMLElement>();
-	let round = 0;
-	let endRound = 0;
-	const radiusOf = (element: HTMLElement) => parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0;
 	const open = new Spring(0, FEEL.grow);
+	const wide = new Spring(0, FEEL.smooth);
+	const within = (value: number) => Math.min(1, Math.max(0, value));
 	const mix = (a: number, b: number, part: number) => a + (b - a) * part;
+
+	/** From the poster's own place to the one it came from. Read once, not every frame. */
+	let away = { x: 0, y: 0, scale: 1, round: 0 };
+	function measure() {
+		if (!poster) return;
+		const start = from.getBoundingClientRect();
+		const scale = start.width / poster.offsetWidth;
+		const round = parseFloat(getComputedStyle(from).borderTopLeftRadius) || 0;
+		away = { x: start.left - poster.offsetLeft, y: start.top - poster.offsetTop, scale, round };
+	}
 
 	onMount(() => {
 		const before = document.activeElement as HTMLElement | null;
-		from.style.visibility = 'hidden';
-		round = radiusOf(from);
-		endRound = radiusOf(slot!);
 		document.documentElement.style.overflow = 'hidden';
+		measure();
+		from.style.visibility = 'hidden';
+		let gone = false;
+		// Never waits for a picture that is still on its way: it fades in when it is there.
+		picture?.decode().then(
+			() => {
+				if (gone) return;
+				decoded = true;
+				animate(step);
+			},
+			() => undefined
+		);
 		go(1);
 		const resized = () => {
 			phone = innerWidth < 720;
-			if (slot) endRound = radiusOf(slot);
-			animate(step);
+			void tick().then(() => {
+				measure();
+				animate(step);
+			});
 		};
 		addEventListener('resize', resized);
 		back?.querySelector('button')?.focus({ preventScroll: true });
 		return () => {
+			gone = true;
 			openLayer(1);
 			from.style.visibility = '';
 			document.documentElement.style.overflow = '';
@@ -57,6 +90,8 @@
 			before?.focus({ preventScroll: true });
 		};
 	});
+
+	let decoded = false;
 
 	function go(target: number) {
 		open.target = target;
@@ -71,61 +106,70 @@
 		animate(step);
 	}
 	/** Works at any moment, also half way open. */
-	export const close = () => go(0);
+	export function close() {
+		if (!open.target) return;
+		document.documentElement.style.overflow = '';
+		onclosing();
+		go(0);
+	}
 
 	function step(seconds: number): boolean {
-		if (!sheet || !slot || !poster) return false;
+		if (!sheet || !ground || !poster) return false;
 		const moving = open.step(seconds);
 		if (!moving && open.target === 0) {
 			onclosed();
 			return false;
 		}
 		const part = open.value;
-		const start = from.getBoundingClientRect();
-		const end = slot.getBoundingClientRect();
-
-		const cut = [
-			mix(start.top, 0, part),
-			mix(innerWidth - start.right, 0, part),
-			// The bottom follows the poster first, and reaches the end of the page last.
-			innerHeight - Math.max(mix(start.bottom, end.bottom, part), mix(start.bottom, innerHeight, part ** 3)),
-			mix(start.left, 0, part)
-		];
-		const [top = 0, right = 0, bottom = 0, left = 0] = cut;
-		openLayer(1, moving ? { top, left, right: innerWidth - right, bottom: innerHeight - bottom } : undefined);
-		const sheetRound = mix(round, 0, Math.min(1, part)) + Math.sin(Math.PI * Math.min(1, Math.max(0, part))) * 26;
-		sheet.style.clipPath = part >= 1 && !moving ? '' : `inset(${cut.map((edge) => `${edge.toFixed(2)}px`).join(' ')} round ${Math.max(0, sheetRound)}px)`;
+		const shown = within(part);
+		const landed = part > 0.97 && open.target === 1;
+		wide.target = landed && decoded ? 1 : 0;
+		// Leaves faster than it comes, or two pages would show through each other.
+		wide.feel = wide.target ? FEEL.smooth : [1600, 80];
+		const fading = wide.step(seconds, 0.004);
+		openLayer(1, landed ? undefined : part > 0.5);
 		sheet.style.pointerEvents = open.target ? '' : 'none';
+		ground.style.opacity = `${within(part * 1.4)}`;
 
-		const scale = mix(start.width, end.width, part) / end.width;
-		poster.style.width = `${end.width}px`;
-		poster.style.transform = `translate(${mix(start.left, end.left, part)}px, ${mix(start.top, end.top, part)}px) scale(${scale})`;
-		poster.style.borderRadius = `${Math.max(0, mix(round, endRound, part)) / scale}px`;
-		const shown = Math.min(1, Math.max(0, part));
-		if (hero) hero.style.transform = `scale(${1.1 - shown * 0.1})`;
-		// Below full opacity the glass in it has nothing to look through.
-		if (text) text.style.opacity = shown < 1 ? `${(shown - 0.5) * 2}` : '1';
-		if (back) back.style.transform = `scale(${shown})`;
+		const scale = mix(away.scale, 1, part);
+		poster.style.transform = `translate(${away.x * (1 - part)}px, ${away.y * (1 - part)}px) scale(${scale})`;
+		// On a desktop the corners are as round here as there, as good as.
+		if (cover) cover.style.borderRadius = phone ? `${Math.max(0, mix(away.round, 0, part)) / scale}px` : '';
+		if (hero) hero.style.opacity = `${within(wide.value)}`;
+		// The glass itself grows: at less than full opacity it has nothing to look through.
+		const late = within((part - 0.5) * 2);
+		if (words) words.style.opacity = `${late}`;
+		if (actions) actions.style.transform = late < 1 ? `scale(${late})` : 'none';
+		if (back) back.style.transform = shown < 1 ? `scale(${shown})` : 'none';
 		if (fade) fade.style.opacity = `${shown}`;
-		return moving;
+		return moving || fading;
 	}
+
+	/** What of the wide picture hasn't come yet is as dark as the page. */
+	const heroShade = () => HERO_SHADE.map(([at, dark]) => [at, 1 - (1 - dark) * within(wide.value)] as const);
 </script>
 
 <svelte:window onkeydown={(event) => event.key === 'Escape' && close()} />
 
 <div class="sheet" bind:this={sheet} role="dialog" aria-modal="true" aria-label={title.name} {@attach backdrop(1)}>
-	<img class="hero" bind:this={hero} src={title.hero} alt="" decoding="async" {@attach backdrop(1, HERO_SHADE)} />
-	<div class="shade" style:background={shadeStyle(HERO_SHADE)}></div>
-	<div class="slot" bind:this={slot}></div>
+	<div class="ground" bind:this={ground}></div>
+	{#if !phone}
+		<div class="hero" bind:this={hero}>
+			<img src={title.hero} bind:this={picture} alt="" decoding="async" {@attach backdrop(1, heroShade)} />
+			<div class="shade" style:background={shadeStyle(HERO_SHADE)}></div>
+		</div>
+	{/if}
 	<div class="poster" bind:this={poster}>
-		<img src={title.poster} alt="" {@attach backdrop(1, phone ? POSTER_SHADE : undefined)} />
+		<img src={title.poster} alt="" bind:this={cover} {@attach backdrop(1, phone ? POSTER_SHADE : undefined)} />
 		{#if phone}<div class="fade" bind:this={fade} style:background={shadeStyle(POSTER_SHADE)}></div>{/if}
 	</div>
-	<div class="text" bind:this={text}>
-		<h2>{title.name}</h2>
-		<p>{title.about}</p>
-		<p class="long">Someone leaves home to look for a friend, and finds the way back is longer than the way there.</p>
-		<div class="actions">
+	<div class="text">
+		<div class="words" bind:this={words}>
+			<h2>{title.name}</h2>
+			<p>{title.about}</p>
+			<p class="long">Someone leaves home to look for a friend, and finds the way back is longer than the way there.</p>
+		</div>
+		<div class="actions" bind:this={actions}>
 			<Glass as="button"><span class="action"><Icon name="play" />Play</span></Glass>
 			<Glass as="button" aria-label="Add to vault"><span class="round"><Icon name="plus" /></span></Glass>
 		</div>
@@ -143,32 +187,33 @@
 		z-index: 10;
 		inset: 0;
 		overflow: hidden;
-		background: #07080c;
 	}
+	.ground,
 	.hero,
-	.shade {
+	.hero img,
+	.shade,
+	.fade {
 		position: absolute;
 		inset: 0;
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
 	}
-	.hero {
-		will-change: transform;
+	.ground {
+		background: #07080c;
 	}
-	.slot {
+	.ground,
+	.hero,
+	.fade,
+	.words {
+		opacity: 0;
+		will-change: opacity;
+	}
+	.poster {
 		position: absolute;
 		bottom: 130px;
 		left: clamp(40px, 8vw, 120px);
 		width: 280px;
-		aspect-ratio: 2 / 3;
-		border-radius: 18px;
-	}
-	.poster {
-		position: absolute;
-		top: 0;
-		left: 0;
-		overflow: hidden;
 		aspect-ratio: 2 / 3;
 		transform-origin: 0 0;
 		will-change: transform;
@@ -177,19 +222,19 @@
 		display: block;
 		width: 100%;
 		height: 100%;
+		border-radius: 18px;
 	}
+	/* A little over the edges, where a line of the picture would show while it settles. */
 	.fade {
-		position: absolute;
-		inset: 0;
-		opacity: 0;
-		will-change: opacity;
+		inset: 0 -2px -2px;
+		width: auto;
+		height: auto;
 	}
 	.text {
 		position: absolute;
 		bottom: 130px;
 		left: calc(clamp(40px, 8vw, 120px) + 320px);
 		max-width: 520px;
-		opacity: 0;
 	}
 	h2 {
 		margin: 0;
@@ -210,6 +255,8 @@
 		display: flex;
 		gap: 12px;
 		margin-top: 22px;
+		transform: scale(0);
+		transform-origin: 0 50%;
 	}
 	.action,
 	.round {
@@ -233,14 +280,9 @@
 		transform: scale(0);
 	}
 	@media (max-width: 719px) {
-		.hero,
-		.shade {
-			display: none;
-		}
-		.slot {
+		.poster {
 			inset: 0 0 auto;
 			width: auto;
-			border-radius: 0;
 		}
 		.text {
 			right: 20px;

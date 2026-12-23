@@ -12,6 +12,12 @@
 
 	/** Settles the material and the motion. It isn't a design for any screen. */
 	let open = $state.raw<{ title: Title; from: HTMLElement }>();
+	/** On its way back. The page can be used again from that moment on. */
+	let closing = $state(false);
+	const show = (title: Title, from: HTMLElement) => {
+		closing = false;
+		open = { title, from };
+	};
 	/** So that the hero's text reads over any picture. */
 	const SHADE: Shade = [
 		[0.4, 0],
@@ -44,9 +50,9 @@
 		};
 	});
 
-	const show = (title: Title, event: MouseEvent) => {
+	const tapped = (title: Title, event: MouseEvent) => {
 		const from = (event.currentTarget as HTMLElement).querySelector('img');
-		if (from) open = { title, from };
+		if (from) show(title, from);
 	};
 	const engines: Engine[] = ['filter', 'shader'];
 </script>
@@ -54,7 +60,7 @@
 <svelte:head><title>Glass lab</title></svelte:head>
 
 {#if titles.length}
-	<main inert={Boolean(open)}>
+	<main inert={Boolean(open) && !closing}>
 		<section class="tall">
 			<img class="fill" src={titles[0]?.hero} alt="" {@attach backdrop(0, SHADE)} />
 			<div class="shade" style:background={shadeStyle(SHADE)}></div>
@@ -77,7 +83,7 @@
 				<h2>{['Tonight', 'Animals and others', 'Once more'][n]}</h2>
 				<div class="posters">
 					{#each row as title (title.id)}
-						<button type="button" aria-label={title.name} onclick={(event) => show(title, event)}>
+						<button type="button" aria-label={title.name} onclick={(event) => tapped(title, event)}>
 							<img src={title.poster} alt="" width="160" height="240" {@attach backdrop()} />
 						</button>
 					{/each}
@@ -92,10 +98,12 @@
 			droplet comes from liquid-gooey, MIT, © 2026 Jakub.
 		</footer>
 	</main>
-	{#if open}
-		<TitleSheet title={open.title} from={open.from} onclosed={() => (open = undefined)} />
-	{/if}
-	<Bar onopen={(title, from) => (open = { title, from })} />
+	{#key open}
+		{#if open}
+			<TitleSheet {...open} onclosing={() => (closing = true)} onclosed={() => (open = undefined)} />
+		{/if}
+	{/key}
+	<Bar onopen={show} />
 {:else}
 	<p>No pictures yet. Run <code>npm run lab:media</code> and reload.</p>
 {/if}
