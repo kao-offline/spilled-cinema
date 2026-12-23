@@ -8,6 +8,7 @@
 	import { gate } from '#lib/auth/gate.ts';
 	import { prefetchOnIntent } from '#lib/prefetch.ts';
 	import { navigation } from '#lib/ui/navigation.ts';
+	import { warmFonts } from '#lib/ui/warm.ts';
 
 	let { data, children } = $props();
 	const session = $derived(data.session.data);
@@ -52,7 +53,9 @@
 			});
 		}
 		const stopPrefetch = prefetchOnIntent();
+		const stopWarming = warmFonts();
 		return () => {
+			stopWarming();
 			stopPrefetch();
 			removeEventListener('pagehide', leave);
 			removeEventListener('online', online);
