@@ -43,7 +43,15 @@
 
 	const following = $derived(nextEpisode(title, data.code));
 	const NEXT_SOON = 60;
+	/** Enough to say that someone is watching it. */
+	const BEGUN = 30;
+	let kept = false;
 	function save(t: number, d: number, settled: boolean) {
+		// The vault knows the episodes of a series, so Up Next can offer the one after this.
+		if (!kept && t > BEGUN && data.title.data?.kind === 'series') {
+			kept = true;
+			data.vault.add(data.title.data);
+		}
 		const { provider, kind, slug } = data.ref;
 		const key = progressKey(provider, kind, slug, data.code);
 		data.vault.record(key, progressEntry(data.ref, data.code, title, t, d));

@@ -94,7 +94,7 @@ export function libraryItem(title: Title, at: number): LibraryItem {
 }
 
 /** A title from its vault entry, to show while the fresh one loads. */
-export function titleFromItem(item: LibraryItem): Title | undefined {
+export function titleFromItem(item: LibraryItem, playable?: boolean): Title | undefined {
 	if (!item.provider || !item.slug) return undefined;
 	if (!item.seasons?.length && item.kind !== 'movie') return undefined;
 	return {
@@ -118,7 +118,8 @@ export function titleFromItem(item: LibraryItem): Title | undefined {
 			cast: [],
 			directors: []
 		},
-		alternatives: []
+		alternatives: [],
+		...(playable === undefined ? {} : { playable })
 	};
 }
 

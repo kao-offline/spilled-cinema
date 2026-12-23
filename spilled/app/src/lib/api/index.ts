@@ -30,6 +30,7 @@ import type {
 	TmdbMatch,
 	VaultFile
 } from './types.ts';
+import type { Watchable } from '../watchable.ts';
 
 export { ApiError } from './request.ts';
 export { Query } from './query.svelte.ts';
@@ -70,14 +71,19 @@ class Reads {
 			maxAge: 5 * MINUTE,
 			persist: page === 1
 		});
-	discover = () => this.#get<Discover>('/api/discover', { maxAge: 30 * MINUTE, persist: true });
+	discover = () => this.#get<Discover>('/api/discover', { maxAge: 5 * MINUTE, persist: true });
+	/** Everything that can be played here, or `null` when the server doesn't tell. */
+	watchable = () => this.#get<Watchable[] | null>('/watchable', { maxAge: MINUTE, persist: true });
+	/** Pictures for behind the form where people sign in. */
+	wall = () => this.#get<string[]>('/wall', { maxAge: HOUR });
 	search = (q: string, provider?: string) =>
 		this.#get<SearchHit[]>(
 			`/api/search?q=${enc(q)}${provider ? `&provider=${enc(provider)}` : ''}`,
 			{ maxAge: 5 * MINUTE }
 		);
 	title = (ref: TitleRef) =>
-		this.#get<Title>(titlePath(ref), { maxAge: 10 * MINUTE, persist: true });
+		// Whether it can be played changes when a file comes or goes.
+		this.#get<Title>(titlePath(ref), { maxAge: MINUTE, persist: true });
 	languages = (ref: TitleRef, season: number) =>
 		this.#get<{ episodes: Record<string, Language[]> }>(
 			`${titlePath(ref)}/languages?season=${season}`,
@@ -93,7 +99,7 @@ class Reads {
 			persist: true
 		});
 	tmdbMatch = (kind: Kind, id: string | number) =>
-		this.#get<TmdbMatch>(`/api/tmdb/${kind}/${id}/match`, { maxAge: 30 * MINUTE, persist: true });
+		this.#get<TmdbMatch>(`/api/tmdb/${kind}/${id}/match`, { maxAge: MINUTE, persist: true });
 	person = (id: string | number) =>
 		this.#get<Person>(`/api/person/${id}`, { maxAge: 24 * HOUR, persist: true });
 	artwork = ({ provider, kind, slug }: TitleRef) =>

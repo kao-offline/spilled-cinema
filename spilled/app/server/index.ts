@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type RequestListener, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { pathToFileURL } from 'node:url';
-import { getBackend, isBackendPath, setBackend, type Backend } from './backend.ts';
+import { getBackend, isBackendPath, setBackend, wallOf, type Backend } from './backend.ts';
 import { compress } from './compress.ts';
 import { connectMedia, loadMedia, type Core, type Service } from './media.ts';
 
@@ -49,6 +49,12 @@ async function startCore() {
 	const handle = module.createPipeline({ core, services });
 	setBackend({
 		handle,
+		// Past the guard, which keeps visitors out of a private server. This is only what is
+		// popular on TMDB, and with no viewer media says nothing about what is here.
+		wall: async () =>
+			wallOf(
+				await services[0]?.handle(new Request('http://localhost/api/discover'), { viewer: null, clientIp: '' })
+			),
 		async close() {
 			for (const service of [...services, core]) await service.close();
 		}

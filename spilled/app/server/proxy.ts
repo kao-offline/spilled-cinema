@@ -1,4 +1,4 @@
-import type { Backend } from './backend.ts';
+import { wallOf, type Backend } from './backend.ts';
 
 /** Headers that belong to one connection and must not be passed on. */
 const HOP = [
@@ -19,6 +19,7 @@ const HOP = [
 export function proxyTo(origin: string): Backend {
 	const base = new URL(origin);
 	return {
+		wall: async () => wallOf(await fetch(new URL('/api/discover', base))),
 		async handle(request, clientIp) {
 			const from = new URL(request.url);
 			const url = new URL(from.pathname + from.search, base);

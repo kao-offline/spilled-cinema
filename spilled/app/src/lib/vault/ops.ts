@@ -17,11 +17,15 @@ export type ListOp =
 	| { type: 'enrich'; item: LibraryItem };
 
 /** Same page on the same source, or an entry saved from TMDB before a source was known. */
-export function sameTitle(item: LibraryItem, ref: ItemRef): boolean {
+export function samePage(item: LibraryItem, ref: ItemRef): boolean {
 	if (item.kind !== ref.kind) return false;
 	if (item.provider && ref.provider) return item.provider === ref.provider && item.slug === ref.slug;
 	return Boolean(item.tmdbId) && item.tmdbId === ref.tmdbId;
 }
+
+/** The same film or series, whichever source it was saved from. */
+export const sameTitle = (item: LibraryItem, ref: ItemRef): boolean =>
+	samePage(item, ref) || (item.kind === ref.kind && Boolean(item.tmdbId) && item.tmdbId === ref.tmdbId);
 
 /** Applies a change. Returns the same array when nothing changed. */
 export function applyOp(list: LibraryItem[], op: ListOp): LibraryItem[] {
@@ -42,7 +46,7 @@ export function applyOp(list: LibraryItem[], op: ListOp): LibraryItem[] {
 			);
 		}
 		case 'enrich':
-			return map(list, op.item, (i) => enrich(i, op.item));
+			return map(list, op.item, (i) => (samePage(i, op.item) ? enrich(i, op.item) : i));
 	}
 }
 
@@ -63,7 +67,7 @@ export function listPatch(before: LibraryItem[], after: LibraryItem[]) {
 	return {
 		set: after.filter((item) => !had.has(item)),
 		remove: before
-			.filter((item) => !after.some((i) => sameTitle(i, item)))
+			.filter((item) => !after.some((i) => samePage(i, item)))
 			.map(({ provider, kind, slug, tmdbId, title }) =>
 				prune({ provider, kind, slug, tmdbId, title })
 			)

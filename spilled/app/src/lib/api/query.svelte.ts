@@ -9,6 +9,8 @@ export class Query<T> {
 	loading = $state(false);
 	/** When `data` came from the server. 0 when it never did. */
 	at = 0;
+	/** How often a server that was still starting was asked again. */
+	tries = 0;
 	/** Settles, never rejects, once there is something to show: data or an error. */
 	ready: Promise<void>;
 	/** Settles when the copy on this device was looked up. */
@@ -26,6 +28,7 @@ export class Query<T> {
 			this.data = data;
 		}
 		this.error = undefined;
+		this.tries = 0;
 		this.at = at;
 		this.#settle();
 	}
@@ -47,6 +50,8 @@ export type QueryOptions = {
 
 type Stored = { at: number; data: unknown };
 
+/** A server that just started says 503 until it has read its films. */
+const STARTING = { status: 503, tries: 10, wait: 2000 };
 const KEEP_IN_MEMORY = 300;
 const KEEP_ON_DISK = 200;
 
@@ -120,6 +125,11 @@ export class QueryCache {
 				if (!done()) return;
 				const error = cause instanceof ApiError ? cause : new ApiError(0, {});
 				query.fail(error);
+				if (this.#disk && error.status === STARTING.status && query.tries++ < STARTING.tries) {
+					setTimeout(() => {
+						if (generation === this.#generation) void this.refresh(query, options);
+					}, STARTING.wait);
+				}
 				if (error.status === 401 || error.setup) this.onunauthorized?.(error);
 			}
 		);

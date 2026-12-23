@@ -1,5 +1,6 @@
 import { count, fraction, itemHref, providerName, titleHref, tmdbHref, watchHref } from '../api/format.ts';
-import type { FeedItem, Kind, LibraryItem, Progress, Provider, SearchHit, TmdbItem } from '../api/types.ts';
+import type { FeedItem, Kind, LibraryItem, Progress, Provider, SearchHit } from '../api/types.ts';
+import type { Suggestion } from '../watchable.ts';
 import type { Card } from './Card.svelte';
 
 /** "Film · 2016" */
@@ -14,15 +15,15 @@ export const feedCard = (item: FeedItem): Card => ({
 	image: item.image
 });
 
-export const tmdbCard = (item: TmdbItem): Card => ({
-	id: `${item.kind}:${item.tmdbId}`,
-	href: tmdbHref(item),
+export const suggestionCard = (item: Suggestion): Card => ({
+	id: item.href,
+	href: item.href,
 	title: item.title,
 	note: about(item.kind, item.year),
 	image: item.poster
 });
 /** The same with its wide picture. */
-export const tmdbStill = (item: TmdbItem): Card => ({ ...tmdbCard(item), image: item.backdrop ?? item.poster });
+export const suggestionStill = (item: Suggestion): Card => ({ ...suggestionCard(item), image: item.backdrop ?? item.poster });
 
 export const hitCard = (hit: SearchHit, providers: readonly Provider[] | undefined): Card => ({
 	id: `${hit.provider}:${hit.kind}:${hit.slug}`,

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { Backend } from '../server/backend.ts';
+import { wallOf, type Backend } from '../server/backend.ts';
 import { fold } from '../src/lib/api/format.ts';
 import type {
 	Account,
@@ -46,6 +46,8 @@ type World = {
 	rules: Rule[];
 	/** `false` for a server that has nothing to watch from. */
 	sources: boolean;
+	/** A server that only has files, and says of each title whether it can be played. */
+	own: boolean;
 	seen: { method: string; path: string; body?: unknown }[];
 };
 
@@ -90,6 +92,7 @@ export function fixtureBackend(options: FixtureOptions = {}): Backend {
 			jobs: [],
 			rules: [],
 			sources: true,
+			own: false,
 			seen: []
 		};
 	};
@@ -172,6 +175,12 @@ export function fixtureBackend(options: FixtureOptions = {}): Backend {
 		}
 		switch (path[0]) {
 			case 'providers':
+				if (world.own) {
+					return Response.json([
+						{ id: 'files', label: 'My files', playable: true },
+						{ id: 'tmdb', label: 'TMDB', playable: false }
+					] satisfies Provider[]);
+				}
 				return Response.json([
 					{
 						id: 'files',
@@ -197,15 +206,23 @@ export function fixtureBackend(options: FixtureOptions = {}): Backend {
 				const page = Number(query.get('page') ?? 1);
 				return Response.json(provider ? data.feedPage(provider, page) : data.feeds);
 			}
-			case 'discover':
-				return Response.json(data.discover);
+			case 'discover': {
+				if (!world.own) return Response.json(data.discover);
+				const rails = data.discover.rails.map((rail) => ({
+					...rail,
+					items: rail.items.map((item) => ({ ...item, playable: item.tmdbId % 2 === 0 }))
+				}));
+				return Response.json({ enabled: true, rails });
+			}
 			case 'search': {
 				const q = fold(query.get('q') ?? '');
 				const provider = query.get('provider');
 				const hits = ENTRIES.filter(
 					(e) => fold(e.title).includes(q) && (!provider || e.provider === provider)
 				);
-				return Response.json(hits.slice(0, 30).map(data.hit));
+				return Response.json(
+					hits.slice(0, 30).map((e) => ({ ...data.hit(e), ...(world.own && { playable: e.provider === 'files' }) }))
+				);
 			}
 			case 'titles':
 				return title(call);
@@ -468,6 +485,7 @@ export function fixtureBackend(options: FixtureOptions = {}): Backend {
 		if (action === 'reset') world = newWorld();
 		else if (action === 'rule') world.rules.push((await request.json()) as Rule);
 		else if (action === 'no-sources') world.sources = false;
+		else if (action === 'own-files') world.own = true;
 		else if (action === 'seen') return Response.json(world.seen);
 		else return problem(404, 'Not found.');
 		return empty();
@@ -482,6 +500,7 @@ export function fixtureBackend(options: FixtureOptions = {}): Backend {
 	}
 
 	return {
+		wall: () => wallOf(Response.json(data.discover)),
 		async handle(request) {
 			const { method } = request;
 			const { pathname, search, searchParams: query } = new URL(request.url);

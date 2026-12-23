@@ -9,7 +9,8 @@ import {
 } from '../api/format.ts';
 import { ApiError, request, type Fetch } from '../api/request.ts';
 import type { LibraryItem, ProfileState, Progress, Title } from '../api/types.ts';
-import { applyOp, listPatch, mergeProgress, sameTitle, type ItemRef, type ListOp, type ProgressMap } from './ops.ts';
+import { everything, type Find } from '../watchable.ts';
+import { applyOp, listPatch, mergeProgress, samePage, sameTitle, type ItemRef, type ListOp, type ProgressMap } from './ops.ts';
 
 /** Where the vault keeps things between visits. */
 export interface VaultDisk {
@@ -30,6 +31,8 @@ export type VaultOptions = {
 	now?: () => number;
 	/** Waits between tries, in milliseconds. */
 	retryDelays?: number[];
+	/** What can be played comes later, with `watchable`. Without this, everything can. */
+	waits?: boolean;
 };
 
 /** Names the Rune app used, so what a guest collected there is still here. */
@@ -75,8 +78,11 @@ export class Vault {
 	#seed = $state.raw<VaultSeed>(NOTHING);
 	/** True once there is a real copy to show, from this device or the server. */
 	loaded = $state(false);
+	#find = $state.raw<Find>();
+	/** The whole vault is here, and which titles in it can be played. */
+	readonly settled = $derived(this.loaded && this.#find !== undefined);
 	/** What Home shows is known, even when that is nothing. */
-	readonly known = $derived(this.loaded || this.#seed !== NOTHING);
+	readonly known = $derived(this.settled || this.#seed !== NOTHING);
 	/** The last try to get the server's copy didn't work. */
 	failed = $state(false);
 
@@ -96,7 +102,13 @@ export class Vault {
 		mergeProgress(this.loaded ? this.#baseProgress : (this.#seed.progress ?? {}), this.#unsent)
 	);
 	readonly favorites = $derived(this.list.filter((i) => i.favorite));
-	readonly upNext = $derived(this.loaded ? upNext(this.progress, this.list) : this.#seed.upNext);
+	/** Saved titles that can be played here. The server already chose what it sent with Home. */
+	readonly playable = $derived(this.settled ? this.list.flatMap((item) => this.#find!(item) ?? []) : this.#seed.list);
+	/** The others: saved from a source this server doesn't have, or a file that is gone. */
+	readonly missing = $derived(this.settled ? this.list.filter((item) => !this.#find!(item)) : []);
+	readonly upNext = $derived(
+		this.settled ? upNext(this.progress, this.list, this.#find) : this.#seed.upNext
+	);
 
 	constructor(options: VaultOptions = {}) {
 		this.#fetch = options.fetch ?? ((...args) => globalThis.fetch(...args));
@@ -105,6 +117,21 @@ export class Vault {
 		this.#onrollback = options.onrollback;
 		this.#now = options.now ?? Date.now;
 		this.#delays = options.retryDelays ?? RETRY_DELAYS;
+		if (!options.waits) this.#find = everything;
+	}
+
+	/** Which titles can be played here. Known once the server said so, and again when that changes. */
+	watchable(find: Find): void {
+		this.#find = find;
+	}
+	/** Undefined while it isn't known. */
+	canWatch(title: ItemRef): boolean | undefined {
+		return this.#find && this.#find(title) !== undefined;
+	}
+	/** Where a title from a source that is gone can be played now. */
+	elsewhere(title: ItemRef): ItemRef | undefined {
+		const found = this.#find?.(title);
+		return found === title ? undefined : found;
 	}
 
 	get profile(): string | null {
@@ -257,7 +284,7 @@ export class Vault {
 	// --------------------------------------------------------- saved titles
 
 	find(ref: ItemRef): LibraryItem | undefined {
-		return this.list.find((i) => sameTitle(i, ref));
+		return this.list.find((i) => samePage(i, ref)) ?? this.list.find((i) => sameTitle(i, ref));
 	}
 
 	add(title: Title): void {
@@ -469,9 +496,12 @@ const MAX_UP_NEXT = 16;
  * "Up next": per title the episode in progress, or the one after the last finished
  * episode when the vault knows the title's episodes.
  */
-export function upNext(progress: ProgressMap, list: LibraryItem[]): Progress[] {
+export function upNext(progress: ProgressMap, list: LibraryItem[], find: Find = everything): Progress[] {
 	const latest = new Map<string, Progress>();
-	for (const p of Object.values(progress)) {
+	for (const seen of Object.values(progress)) {
+		const p = find(seen);
+		// Another source may count the episodes in its own way.
+		if (!p || (p !== seen && p.kind !== 'movie')) continue;
 		const id =
 			p.provider && p.slug
 				? `${p.provider}:${p.kind}:${p.slug}`
@@ -489,7 +519,7 @@ export function upNext(progress: ProgressMap, list: LibraryItem[]): Progress[] {
 			continue;
 		}
 		const next = nextEpisode(
-			list.find((i) => sameTitle(i, p)),
+			list.find((i) => samePage(i, p)),
 			p.code
 		);
 		if (!next) continue;
