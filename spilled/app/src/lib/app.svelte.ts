@@ -1,21 +1,45 @@
 import { browser } from '$app/env';
 import { goto } from '$app/navigation';
-import { actions, reads, tabCache, type Account, type Profile, type Session } from './api/index.ts';
+import {
+	actions,
+	reads,
+	tabCache,
+	type Account,
+	type LibraryItem,
+	type Profile,
+	type Session,
+	type Title
+} from './api/index.ts';
 import * as disk from './api/persist.ts';
 import { gate } from './auth/gate.ts';
+import type { IconName } from './ui/icons.ts';
 import { getProfileId, setProfileId } from './prefs.ts';
 import { Vault } from './vault/vault.svelte.ts';
 
+export type Notice = {
+	text: string;
+	icon?: IconName;
+	/** A poster of what it is about. */
+	image?: string | null | undefined;
+	/** One thing to do about it, such as taking it back. */
+	action?: { label: string; onclick: () => void };
+};
+const NOTICE_STAYS = 5000;
+
 /** Short messages for the person: something was added, undone or failed. */
 class Notices {
-	current = $state.raw<{ id: number; text: string }>();
+	current = $state.raw<Notice & { id: number }>();
 	#id = 0;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 
-	show(text: string): void {
-		this.current = { id: ++this.#id, text };
+	show(text: string, more: Omit<Notice, 'text'> = {}): void {
+		this.current = { id: ++this.#id, text, ...more };
 		clearTimeout(this.#timer);
-		this.#timer = setTimeout(() => (this.current = undefined), 4000);
+		this.#timer = setTimeout(() => this.hide(), NOTICE_STAYS);
+	}
+	hide(): void {
+		clearTimeout(this.#timer);
+		this.current = undefined;
 	}
 }
 
@@ -29,9 +53,9 @@ export async function attempt(
 ): Promise<void> {
 	try {
 		await action();
-		notices.show(done);
+		notices.show(done, { icon: 'check' });
 	} catch (cause) {
-		notices.show(explain(cause));
+		notices.show(explain(cause), { icon: 'info' });
 	}
 }
 
@@ -44,7 +68,8 @@ const tabVault = browser
 				remove: (key) => disk.remove('state', key)
 			},
 			guest: storage(),
-			onrollback: (error) => notices.show(`That change was undone. ${error.message}`)
+			waits: true,
+			onrollback: (error) => notices.show(`That change was undone. ${error.message}`, { icon: 'info' })
 		})
 	: undefined;
 
@@ -57,6 +82,33 @@ function storage(): Storage | undefined {
 }
 
 export const vault = (): Vault => tabVault ?? new Vault();
+
+/** Puts a title in the vault or takes it out, and says so. */
+export function keep(title: Title, saved: LibraryItem | undefined): void {
+	const { name, image } = { name: title.title, image: title.meta?.poster ?? title.poster };
+	if (saved) {
+		vault().remove(saved);
+		notices.show(`${name} is out of your vault`, {
+			icon: 'trash-2',
+			image,
+			action: { label: 'Undo', onclick: () => vault().addItem(saved) }
+		});
+	} else {
+		vault().add(title);
+		notices.show(`${name} is in your vault`, { icon: 'check', image });
+	}
+}
+
+/** The same for favorites. A favorite is always in the vault too. */
+export function favor(title: Title | LibraryItem): void {
+	vault().toggleFavorite(title);
+	const { tmdbId } = 'at' in title ? title : { tmdbId: title.meta?.tmdbId };
+	const on = vault().find({ ...title, tmdbId })?.favorite;
+	notices.show(on ? `${title.title} is in your favorites` : `${title.title} is no longer a favorite`, {
+		icon: 'heart',
+		image: ('meta' in title ? title.meta?.poster : undefined) ?? title.poster
+	});
+}
 
 /**
  * Opens the right vault for whoever is signed in. When that just changed, the profile of

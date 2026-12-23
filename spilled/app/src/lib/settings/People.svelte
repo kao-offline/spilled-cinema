@@ -1,21 +1,20 @@
 <script lang="ts">
-	import { actions, tabCache, type Account } from '#lib/api/index.ts';
+	import { actions, tabCache, type Account, type Session } from '#lib/api/index.ts';
 	import { attempt, notices } from '#lib/app.svelte.ts';
 	import Field from '#lib/ui/Field.svelte';
 	import Form from '#lib/ui/Form.svelte';
 	import ListItem from '#lib/ui/ListItem.svelte';
 	import Menu from '#lib/ui/Menu.svelte';
-	import OwnersOnly from '#lib/ui/OwnersOnly.svelte';
-	import Page from '#lib/ui/Page.svelte';
 	import Panel from '#lib/ui/Panel.svelte';
 	import Problem from '#lib/ui/Problem.svelte';
+	import type { ViewReads } from './views.ts';
 
-	let { data } = $props();
-	const me = $derived(data.session.data?.account?.id);
+	let { session, reads }: { session: Session | undefined; reads: ViewReads } = $props();
+	const me = $derived(session?.account?.id);
 	let owner = $state(false);
 	let chosen = $state.raw<Account>();
 
-	const refresh = async () => data.accounts && tabCache().refresh(data.accounts);
+	const refresh = async () => reads.accounts && tabCache().refresh(reads.accounts);
 	async function create(values: FormData, form: HTMLFormElement) {
 		const text = (name: string) => String(values.get(name) ?? '');
 		await actions.createAccount({
@@ -27,7 +26,7 @@
 		form.reset();
 		owner = false;
 		await refresh();
-		notices.show('Account created.');
+		notices.show('Account created.', { icon: 'check' });
 	}
 	const update = (id: string, change: Parameters<typeof actions.updateAccount>[1]) =>
 		attempt(async () => {
@@ -43,37 +42,33 @@
 		[a.login, a.role === 'owner' ? 'Owner' : 'Member', a.disabled && 'Disabled'].filter(Boolean).join(' · ');
 </script>
 
-<Page title="People" tab="Accounts" note="Everyone with an account on this server" kind="narrow">
-	{#if data.accounts}
-		<Problem query={data.accounts} title="The accounts didn't load" />
-		{#if data.accounts.data}
-			<Panel title="Accounts">
-				{#each data.accounts.data as a (a.id)}
-					<ListItem icon="user" label={a.displayName} note={about(a)} onclick={a.id === me ? undefined : () => (chosen = a)} />
-				{/each}
-			</Panel>
-		{/if}
-		<Form flat title="New account" submit="Create account" onsubmit={create}>
-			<Field flat label="Name" name="name" autocomplete="off" />
-			<Field flat label="Username" name="login" autocomplete="off" autocapitalize="none" minlength={2} maxlength={40} required />
-			<Field
-				flat
-				label="Password"
-				name="password"
-				type="password"
-				autocomplete="new-password"
-				minlength={8}
-				hint="At least 8 characters"
-				required
-			/>
-			<Panel>
-				<ListItem label="Owner" note="Can change everything on this server" checked={owner} onchange={(on) => (owner = on)} />
-			</Panel>
-		</Form>
-	{:else}
-		<OwnersOnly />
+{#if reads.accounts}
+	<Problem query={reads.accounts} title="The accounts didn't load" />
+	{#if reads.accounts.data}
+		<Panel title="Accounts">
+			{#each reads.accounts.data as a (a.id)}
+				<ListItem icon="user" label={a.displayName} note={about(a)} onclick={a.id === me ? undefined : () => (chosen = a)} />
+			{/each}
+		</Panel>
 	{/if}
-</Page>
+	<Form flat title="New account" submit="Create account" onsubmit={create}>
+		<Field flat label="Name" name="name" autocomplete="off" />
+		<Field flat label="Username" name="login" autocomplete="off" autocapitalize="none" minlength={2} maxlength={40} required />
+		<Field
+			flat
+			label="Password"
+			name="password"
+			type="password"
+			autocomplete="new-password"
+			minlength={8}
+			hint="At least 8 characters"
+			required
+		/>
+		<Panel>
+			<ListItem label="Owner" note="Can change everything on this server" checked={owner} onchange={(on) => (owner = on)} />
+		</Panel>
+	</Form>
+{/if}
 
 {#if chosen}
 	{const a = $derived(chosen)}

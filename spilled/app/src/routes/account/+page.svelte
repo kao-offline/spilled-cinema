@@ -52,7 +52,7 @@
 		/>
 	</Panel>
 	<Panel title="Account">
-		{#if account}<ListItem icon="lock" label="Security" href="/account/security" />{/if}
+		{#if account}<ListItem icon="lock" label="Security" href="/settings/security" />{/if}
 		{#if owner}<ListItem icon="users" label="People on this server" href="/settings/accounts" />{/if}
 		<ListItem icon="circle-question-mark" label="Help" href="/support" />
 		{#if account}

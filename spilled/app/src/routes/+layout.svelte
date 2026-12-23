@@ -1,15 +1,17 @@
 <script lang="ts">
 	import '#lib/design/theme.css';
-	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto, onNavigate } from '$app/navigation';
 	import { navigating, page, updated } from '$app/state';
 	import { onMount } from 'svelte';
 	import { markHydrated } from '#lib/api/load.ts';
-	import { tabCache } from '#lib/api/index.ts';
+	import { reads, tabCache } from '#lib/api/index.ts';
 	import { notices, openVault } from '#lib/app.svelte.ts';
 	import { gate } from '#lib/auth/gate.ts';
 	import { isTv } from '#lib/design/size.ts';
+	import { DESKTOP_FROM } from '#lib/design/theme.ts';
 	import { quality } from '#lib/glass/quality.svelte.ts';
-	import { animate } from '#lib/glass/spring.ts';
+	import { animate, reducedMotion } from '#lib/glass/spring.ts';
+	import { Here } from '#lib/here.svelte.ts';
 	import { prefetchOnIntent } from '#lib/prefetch.ts';
 	import { getPref } from '#lib/prefs.ts';
 	import { arrowKey, focusPage, tvDock } from '#lib/remote/tv.svelte.ts';
@@ -20,6 +22,7 @@
 	import { DOCK, dockPlace, hasLogo, sourceTabs } from '#lib/ui/navigation.ts';
 	import Notice from '#lib/ui/Notice.svelte';
 	import TopBar from '#lib/ui/TopBar.svelte';
+	import { finder } from '#lib/watchable.ts';
 
 	let { data, children } = $props();
 	const session = $derived(data.session.data);
@@ -34,6 +37,34 @@
 	const sources = $derived(sourceTabs(data.providers?.data));
 
 	let menu = $state(false);
+
+	// Everywhere only what can be played shows, so the vault has to know what that is.
+	const here = new Here();
+	const allowed = $derived(Boolean(session?.account || session?.guest));
+	const find = $derived(allowed ? finder(data.providers?.data, here.list) : undefined);
+	$effect(() => {
+		if (find) data.vault.watchable(find);
+	});
+
+	// ------------------------------------------------------------------- settings
+
+	/** Over the page someone is on, with an address of its own. */
+	const SETTINGS = '/settings/[[view]]';
+	const over = $derived(page.shallow?.route?.id === SETTINGS ? page.shallow : undefined);
+	/** How many steps back lead out of them. */
+	const depth = () => (page.state as { depth?: number }).depth ?? 1;
+	let Popup = $state.raw<(typeof import('#lib/settings/Popup.svelte'))['default']>();
+	$effect(() => {
+		// When it can't be loaded, their own page may work.
+		if (over && !Popup) import('#lib/settings/Popup.svelte').then((m) => (Popup = m.default), () => location.reload());
+	});
+	function openSettings(url: URL) {
+		const wide = innerWidth >= DESKTOP_FROM;
+		// On a computer the parts are beside each other. On a phone one leads to the other.
+		if (over && !wide && url.pathname === '/settings' && depth() > 1) return history.back();
+		const replace = Boolean(over) && (wide || url.pathname === '/settings');
+		void goto(url, { shallow: true, replace, state: { depth: over ? depth() + (replace ? 0 : 1) : 1 } });
+	}
 
 	onMount(() => {
 		settings.open();
@@ -61,7 +92,10 @@
 		const leave = () => void data.vault.flush({ leaving: true });
 		const visibility = () => {
 			if (document.visibilityState === 'hidden') leave();
-			else void data.vault.refresh();
+			else {
+				void data.vault.refresh();
+				if (allowed) reads().watchable();
+			}
 		};
 		const online = () => data.vault.retryNow();
 		addEventListener('pagehide', leave);
@@ -99,17 +133,48 @@
 		};
 	});
 
-	afterNavigate(() => {
+	afterNavigate(({ shallow }) => {
 		menu = false;
+		if (shallow) return;
 		if (isTv() && !watching) focusPage();
 	});
 
 	// A new version is out. Switching screens is when a full load goes unnoticed, except
 	// on the way to the player, which would lose its sound and fullscreen.
-	beforeNavigate(({ to, type, willUnload, cancel }) => {
+	beforeNavigate(({ from, to, type, shallow, willUnload, cancel }) => {
+		if (shallow) return;
+		if (to?.url && !willUnload && type !== 'popstate' && to.route.id === SETTINGS && from?.route.id !== SETTINGS) {
+			cancel();
+			openSettings(to.url);
+			return;
+		}
 		if (!updated.current || willUnload || type === 'popstate' || !to?.url || watching) return;
 		cancel();
 		location.href = to.url.href;
+	});
+
+	// ------------------------------------------------------- from one page to the next
+
+	const step = (path: string | undefined) => DOCK.findIndex(({ href }) => href === path);
+	onNavigate((navigation) => {
+		const { from, to, type, shallow, complete } = navigation;
+		if (shallow || reducedMotion() || quality.level === 'solid') return;
+		// Swiping back on an iPhone already shows the page coming.
+		if (type === 'popstate' && navigation.event.hasUAVisualTransition) return;
+		const [old, next] = [from?.url.pathname, to?.url.pathname];
+		if (old === next) return;
+		document.documentElement.dataset.way =
+			step(old) >= 0 && step(next) >= 0 ? 'beside' : type === 'popstate' && navigation.delta < 0 ? 'back' : 'deeper';
+		if (!document.startViewTransition) return;
+		return new Promise<void>((resolve) => {
+			const change = document.startViewTransition(async () => {
+				resolve();
+				await complete.catch(() => {});
+			});
+			// Another one may start before this one is done.
+			change.ready.catch(() => {});
+			change.finished.catch(() => {});
+		});
 	});
 </script>
 
@@ -129,4 +194,12 @@
 	{/if}
 {/if}
 
-<Notice text={notices.current?.text} />
+{#if over && Popup}
+	<Popup
+		view={(over.params as { view?: string } | null)?.view}
+		session={data.session}
+		onclose={() => history.go(-depth())}
+	/>
+{/if}
+
+<Notice notice={notices.current} onclose={() => notices.hide()} />
