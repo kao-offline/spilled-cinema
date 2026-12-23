@@ -18,7 +18,7 @@
 		{#each WAYS as { id, icon, label } (id)}
 			<button type="button" class={id} aria-label={label} onclick={() => onpress(id)}><Icon name={icon} /></button>
 		{/each}
-		<button type="button" class="ok type-head" onclick={() => onpress('confirm')}>OK</button>
+		<button type="button" class="ok type-head" data-first onclick={() => onpress('confirm')}>OK</button>
 	</div>
 </Glass>
 

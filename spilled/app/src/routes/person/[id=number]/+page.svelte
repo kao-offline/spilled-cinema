@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { day } from '#lib/api/format.ts';
 	import { tmdbCard } from '#lib/ui/cards.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import Portrait from '#lib/ui/Portrait.svelte';
@@ -7,7 +8,7 @@
 
 	let { data } = $props();
 	const person = $derived(data.person.data);
-	const about = $derived([person?.knownFor, person?.born, person?.place].filter(Boolean).join(' · '));
+	const about = $derived([person?.knownFor, day(person?.born), person?.place].filter(Boolean).join(' · '));
 </script>
 
 <Page
