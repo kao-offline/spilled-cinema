@@ -22,17 +22,23 @@
 		kind?: 'page' | 'narrow' | 'form' | 'side' | 'pad' | 'home' | 'title';
 		/** Instead of the name in big letters, as in search, where the field is what matters. */
 		quiet?: boolean;
+		/** Instead of the picture. */
+		behind?: Snippet;
 		hero?: Snippet;
 		children?: Snippet;
 	}
-	let { title, tab = title, note, art, kind = 'page', quiet = false, hero, children }: Props = $props();
+	let { title, tab = title, note, art, kind = 'page', quiet = false, behind, hero, children }: Props = $props();
 	const vault = $derived(page.data.vault as Vault | undefined);
 	const picture = $derived(art ?? (hero ? undefined : vault?.list.find((item) => item.backdrop)?.backdrop));
 </script>
 
 <svelte:head><title>{tab && `${tab} · `}Spilled Cinema</title></svelte:head>
 
-<Backdrop url={picture} kind={kind === 'home' || kind === 'title' ? kind : 'page'} priority={Boolean(hero)} />
+{#if behind}
+	{@render behind()}
+{:else}
+	<Backdrop url={picture} kind={kind === 'home' || kind === 'title' ? kind : 'page'} priority={Boolean(hero)} />
+{/if}
 <main class={[kind, { plain: !dockPlace(page.url.pathname) }]}>
 	{#if kind === 'side'}<a class="logo" href="/" aria-label="Spilled Cinema"><Logo /></a>{/if}
 	{#if hero}
@@ -55,6 +61,29 @@
 		min-height: 100dvh;
 		padding: calc(var(--page-top) + env(safe-area-inset-top)) var(--page-margin)
 			calc(var(--page-end) + env(safe-area-inset-bottom));
+	}
+	/* A page slides in from where it lies: one deeper from the right, back from the left. */
+	:global([data-way='deeper']) main {
+		--from: var(--page-from);
+		animation: arrive var(--time-calm) var(--time-ease);
+	}
+	:global([data-way='back']) main {
+		--from: calc(-1 * var(--page-from));
+		animation: arrive var(--time-calm) var(--time-ease);
+	}
+	:global([data-way='beside']) main {
+		animation: rise var(--time-calm) var(--time-ease);
+	}
+	/* Only moved: glass can't fade. */
+	@keyframes arrive {
+		from {
+			transform: translateX(var(--from));
+		}
+	}
+	@keyframes rise {
+		from {
+			transform: translateY(var(--rise));
+		}
 	}
 	.plain {
 		padding-bottom: calc(var(--page-end-plain) + env(safe-area-inset-bottom));

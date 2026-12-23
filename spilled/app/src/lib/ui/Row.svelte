@@ -24,7 +24,6 @@
 	let { title, cards, kind = 'poster', all = false, eager = 0, more, refresh, empty }: Props = $props();
 	const id = $props.id();
 	const waiting = $derived(cards === undefined);
-	const lines = $derived(!all && kind === 'poster' && (cards?.length ?? 6) > 3);
 
 	let list = $state<HTMLElement>();
 	/** Which ends there is more at. Unknown until the page is alive, and then nothing moves. */
@@ -73,7 +72,7 @@
 	{#if cards?.length === 0}
 		{@render empty?.()}
 	{:else}
-		<ul class={[kind, { all, lines }]} bind:this={list} onscroll={all ? undefined : look}>
+		<ul class={[kind, { all }]} bind:this={list} onscroll={all ? undefined : look}>
 			{#if cards}
 				{#each cards as card, n (card.id)}
 					<li><CardView {card} {kind} eager={n < eager} /></li>
@@ -122,9 +121,6 @@
 	li {
 		min-width: 0;
 		scroll-snap-align: start;
-	}
-	.lines {
-		grid-template-rows: repeat(var(--poster-lines), auto);
 	}
 	.still,
 	.up-next {

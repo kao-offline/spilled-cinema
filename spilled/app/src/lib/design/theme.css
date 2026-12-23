@@ -131,6 +131,16 @@ video {
 	white-space: nowrap;
 }
 
+/* From one page to the next: the old one fades while the new one slides in. */
+::view-transition {
+	pointer-events: none;
+}
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+	animation-duration: var(--time-page);
+}
+
 /* Less motion: things only fade, and quickly. */
 html[data-motion='less'] *,
 html[data-motion='less'] *::before,

@@ -6,6 +6,7 @@ import {
 	GLASS,
 	LENGTHS,
 	LOOK,
+	MOVES,
 	OTHER,
 	RADII,
 	SHADES,
@@ -27,6 +28,7 @@ type Theme = {
 	GLASS: typeof GLASS;
 	LENGTHS: Record<string, Sized<number | string>>;
 	LOOK: typeof LOOK;
+	MOVES: Record<string, number>;
 	OTHER: Record<string, Sized<number | string>>;
 	RADII: Record<string, Sized<number>>;
 	SHADES: Record<string, readonly [Shade, Shade, Shade]>;
@@ -72,6 +74,7 @@ export function themeVariables(theme: Theme, size: number): Record<string, strin
 	for (const [name, value] of Object.entries(theme.OTHER)) put(name, at(value, size));
 	for (const [name, value] of Object.entries(theme.SHADOWS)) put(name, value);
 	for (const [name, value] of Object.entries(theme.TIMES)) put(`time-${name}`, value);
+	for (const [name, value] of Object.entries(theme.MOVES)) put(name, `${value}px`);
 	for (const [name, value] of Object.entries(theme.SHADES)) {
 		const down = gradient(value[size]!, theme.COLORS.page!);
 		const side = name === 'home' && size !== PHONE;
@@ -134,6 +137,7 @@ export const css = () =>
 		GLASS,
 		LENGTHS,
 		LOOK,
+		MOVES,
 		OTHER,
 		RADII,
 		SHADES,

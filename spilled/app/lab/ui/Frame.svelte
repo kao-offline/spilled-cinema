@@ -304,7 +304,7 @@
 	<PageState alert title="This didn't load" text="Trying again." action={{ label: 'Try again', busy: true }} />
 	{@render stage(notice, 'bar')}
 {/snippet}
-{#snippet notice()}<Notice text="Saved to your vault" />{/snippet}
+{#snippet notice()}<Notice notice={{ id: 1, text: "Saved to your vault" }} onclose={() => {}} />{/snippet}
 {#snippet choices()}
 	<PictureChoice
 		label="Backdrop"

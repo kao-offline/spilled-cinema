@@ -1,5 +1,9 @@
 <script lang="ts">
 	import type { Attachment } from 'svelte/attachments';
+	import { untrack } from 'svelte';
+	import { isHydrated } from '#lib/api/load.ts';
+	import { TIMES } from '#lib/design/theme.ts';
+	import { reducedMotion } from '#lib/glass/spring.ts';
 	import { artwork, imageFallback, type ImageRole } from '#lib/images.ts';
 
 	type Props = {
@@ -17,6 +21,18 @@
 	};
 	let { url, role, sizes, width, height, alt = '', priority = false, under }: Props = $props();
 	const art = $derived(artwork(url, role));
+
+	/** Fades in, unless it is there already. What came with the page simply shows. */
+	const arrives: Attachment<HTMLImageElement> = (img) => {
+		if (priority || !isHydrated() || img.complete || reducedMotion()) return;
+		img.style.opacity = '0';
+		const show = () => {
+			img.style.opacity = '';
+			img.animate({ opacity: [0, 1] }, parseInt(TIMES.calm));
+		};
+		img.addEventListener('load', show, { once: true });
+		return () => img.removeEventListener('load', show);
+	};
 </script>
 
 <!--
@@ -27,6 +43,7 @@
 	<img
 		{@attach imageFallback}
 		{@attach under}
+		{@attach untrack(() => arrives)}
 		crossorigin={art.src.startsWith('https:') ? 'anonymous' : undefined}
 		srcset={art.srcset}
 		sizes={art.srcset && sizes}

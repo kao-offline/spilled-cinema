@@ -15,13 +15,15 @@
 		/** Makes it a switch. */
 		checked?: boolean | undefined;
 		onchange?: (on: boolean) => void;
+		/** Whether what belongs to it shows below it. */
+		expanded?: boolean | undefined;
 		busy?: boolean;
 		/** A button at its end, apart from the line itself. */
 		beside?: Snippet;
 		/** A sheet it opens. */
 		children?: Snippet;
 	}
-	let { icon, label, value, note, href, onclick, checked, onchange, busy = false, beside, children }: Props = $props();
+	let { icon, label, value, note, href, onclick, checked, onchange, expanded, busy = false, beside, children }: Props = $props();
 	const isSwitch = $derived(checked !== undefined);
 	const leads = $derived(Boolean(href || onclick) && !isSwitch);
 </script>
@@ -34,10 +36,12 @@
 	</span>
 	{#if value}<span class="value type-small text-soft">{value}</span>{/if}
 	{#if isSwitch}<Switch on={checked!} />{/if}
-	{#if leads}<span class="more text-soft"><Icon name="chevron-right" small /></span>{/if}
+	{#if leads}
+		<span class={['more', 'text-soft', { expanded }]}><Icon name={expanded === undefined ? 'chevron-right' : 'chevron-down'} small /></span>
+	{/if}
 {/snippet}
 
-<li class={{ plain: !icon }}>
+<li class={{ plain: !icon, opens: expanded !== undefined }}>
 	{#if isSwitch}
 		<button type="button" class="line" role="switch" aria-checked={checked} onclick={() => onchange?.(!checked)}>
 			{@render inside()}
@@ -45,7 +49,7 @@
 	{:else if href}
 		<a class="line" {href}>{@render inside()}</a>
 	{:else if onclick}
-		<button type="button" class="line" {onclick} disabled={busy} aria-busy={busy || undefined}>{@render inside()}</button>
+		<button type="button" class="line" {onclick} aria-expanded={expanded} disabled={busy} aria-busy={busy || undefined}>{@render inside()}</button>
 	{:else}
 		<div class="line">{@render inside()}</div>
 	{/if}
@@ -94,6 +98,18 @@
 		button:not(:disabled):hover {
 			background: var(--hover);
 		}
+	}
+	.opens {
+		flex-wrap: wrap;
+	}
+	.opens .line {
+		flex-basis: 100%;
+	}
+	.more {
+		transition: rotate var(--time-quick);
+	}
+	.expanded {
+		rotate: 180deg;
 	}
 	.words {
 		display: grid;

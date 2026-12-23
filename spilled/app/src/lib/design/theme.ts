@@ -186,6 +186,7 @@ export const LENGTHS = {
 	/* Cards */
 	'card-gap': [14, 20, 30],
 	'poster-gap': [10, 20, 30],
+	/** Between the lines of a page full of posters. */
 	'poster-line-gap': [16, 28, 40],
 	'still-width': [
 		'min(60.8vw, 280px)',
@@ -193,7 +194,8 @@ export const LENGTHS = {
 		'calc((100% - 2 * var(--card-gap)) / 3)'
 	],
 	'poster-width': [
-		'calc((100% - 2 * var(--poster-gap)) / 3)',
+		/** A little of the next one shows that there is more. */
+		'calc((100% - 3 * var(--poster-gap)) / 3.3)',
 		'max(190px, (100% - 5 * var(--poster-gap)) / 6)',
 		'calc((100% - 4 * var(--poster-gap)) / 5)'
 	],
@@ -230,6 +232,11 @@ export const LENGTHS = {
 	'sheet-width': [354, 590, 860],
 	'sheet-height': [640, 700, 860],
 	'sheet-pad': [18, 26, 40],
+	/** Settings, over the page: how big, and the list of its parts beside what one of them holds. */
+	'popup-width': [600, 980, 1500],
+	'popup-height': [760, 680, 880],
+	'popup-places': [0, 270, 430],
+	'popup-pad': [18, 28, 44],
 	'sheet-row': [44, 48, 76],
 	'sheet-row-gap': [9, 9, 8],
 	'menu-row': [52, 52, 82],
@@ -237,6 +244,18 @@ export const LENGTHS = {
 	'field-pad': [18, 20, 32],
 	/** The field that the search page is about. */
 	'search-height': [58, 76, 104],
+
+	/** Short messages: how far from the top, and the picture of what they are about. */
+	'notice-top': [10, 100, 60],
+	'notice-width': [500, 520, 860],
+	'notice-art': [40, 44, 72],
+
+	/* Pictures behind signing in: a wall of them, leaning over. */
+	'wall-width': ['150vw', '80vw', '76vw'],
+	/** Its middle column starts this far from where the screen does. */
+	'wall-left': ['-16%', '-14%', '-14%'],
+	'wall-height': [330, '100vh', '100vh'],
+	'wall-gap': [12, 22, 28],
 
 	/* Home and the pages of titles */
 	'home-height': [585, 900, 1080],
@@ -307,9 +326,15 @@ export const FOCUS = {
 
 /** CSS that isn't a length. */
 export const OTHER = {
-	/** Whether a poster in a row has its name below it, and how many lines of posters a row has. */
+	/** Whether a poster in a row has its name below it. */
 	'poster-caption': ['none', 'grid', 'grid'],
-	'poster-lines': [2, 1, 1],
+	/** How far the wall behind signing in leans, and how it fades into the page. */
+	'wall-lean': ['-16deg', '-24deg', '-24deg'],
+	'wall-fade': [
+		'linear-gradient(to bottom, transparent 25%, var(--page) 94%)',
+		'linear-gradient(to right, transparent 36%, var(--page) 62%)',
+		'linear-gradient(to right, transparent 36%, var(--page) 60%)'
+	],
 	/** The dock's icon stands above its name, or beside it. */
 	'dock-flow': ['column', 'row', 'row'],
 	/** Names of sources in the bar. A phone has room for the icons. */
@@ -479,8 +504,15 @@ export const TIMES = {
 	wait: '1600ms',
 	/** One turn of a spinner. */
 	turn: '900ms',
+	/** The wall behind signing in, from one end to the other. */
+	drift: '90s',
+	/** From one page to the next. */
+	page: '200ms',
 	ease: 'cubic-bezier(0.2, 0.8, 0.2, 1)'
 } as const;
+
+/** How far things come from, in pixels: a page that slides in, and something that rises. */
+export const MOVES = { 'page-from': 28, rise: 12 } as const;
 
 /* -------------------------------------------------------------------- glass */
 
