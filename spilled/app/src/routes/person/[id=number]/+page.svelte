@@ -1,21 +1,26 @@
 <script lang="ts">
-	import Cards from '#lib/ui/Cards.svelte';
 	import { tmdbCard } from '#lib/ui/cards.ts';
-	import Picture from '#lib/ui/Picture.svelte';
-	import QueryState from '#lib/ui/QueryState.svelte';
+	import Page from '#lib/ui/Page.svelte';
+	import Portrait from '#lib/ui/Portrait.svelte';
+	import Problem from '#lib/ui/Problem.svelte';
+	import Row from '#lib/ui/Row.svelte';
 
 	let { data } = $props();
 	const person = $derived(data.person.data);
+	const about = $derived([person?.knownFor, person?.born, person?.place].filter(Boolean).join(' · '));
 </script>
 
-<svelte:head><title>{person ? `${person.name} · ` : ''}Spilled Cinema</title></svelte:head>
-<main>
-	<QueryState query={data.person} />
-	{#if person}
-		<h1>{person.name}</h1>
-		<Picture url={person.photo} role="poster-large" sizes="342px" width={342} height={513} priority />
-		<p>{[person.knownFor, person.born, person.place].filter(Boolean).join(' · ')}</p>
-		<p>{person.biography ?? ''}</p>
-		<Cards cards={person.credits.map(tmdbCard)} />
+<Page
+	title={person?.name ?? ' '}
+	tab={person?.name ?? ''}
+	note={about || ' '}
+	art={person?.credits.find((item) => item.backdrop)?.backdrop}
+>
+	<Problem query={data.person} title="This person didn't load" />
+	{#if person || !data.person.error}
+		{#if !person || person.photo || person.biography}<Portrait photo={person?.photo} text={person?.biography} />{/if}
+		{#if !person || person.credits.length}
+			<Row title="Known for" all cards={person?.credits.map(tmdbCard)} eager={6} />
+		{/if}
 	{/if}
-</main>
+</Page>

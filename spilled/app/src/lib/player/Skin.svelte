@@ -1,0 +1,449 @@
+<script lang="ts">
+	import { onMount, tick } from 'svelte';
+	import { isTv } from '../design/size.ts';
+	import { moveFocus, type Direction } from '../remote/spatial.ts';
+	import { remoteTarget } from '../remote/receiver.ts';
+	import { settings } from '../settings.svelte.ts';
+	import Actions, { type Action } from '../ui/Actions.svelte';
+	import Button from '../ui/Button.svelte';
+	import IconButton from '../ui/IconButton.svelte';
+	import ListItem from '../ui/ListItem.svelte';
+	import Options from '../ui/Options.svelte';
+	import PageState from '../ui/PageState.svelte';
+	import Sheet from '../ui/Sheet.svelte';
+	import type { PlayerControls } from './Player.svelte';
+	import Timeline from './Timeline.svelte';
+	import UpNext from './UpNext.svelte';
+
+	interface Props extends PlayerControls {
+		title: string;
+		/** "S1 E3 · In Perpetuity" */
+		line?: string | undefined;
+		next?: { label: string; title: string; image?: string | null | undefined } | undefined;
+	}
+	let { engine, state: now, screen, filled, toggleFullscreen, toggleFill, back, title, line, next }: Props = $props();
+
+	/** How long the controls stay after the last sign of someone. */
+	const STAY = 3200;
+	/** The next episode announces itself this many seconds before the end. */
+	const ANNOUNCE = 12;
+
+	let root = $state<HTMLElement>();
+	let awake = $state(true);
+	let sheet = $state<'languages' | 'settings'>();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const busy = $derived(now.phase === 'finding' || now.phase === 'loading' || now.buffering || now.switching);
+	const broken = $derived(now.phase === 'stuck' || now.phase === 'unavailable');
+	const shown = $derived(awake || now.paused || now.phase !== 'ready' || sheet !== undefined);
+
+	function wake() {
+		awake = true;
+		clearTimeout(timer);
+		timer = setTimeout(() => (awake = false), STAY);
+	}
+	/** A mouse plays and pauses, a finger shows and hides. */
+	function tapped(event: MouseEvent) {
+		const touch = (event as PointerEvent).pointerType !== 'mouse';
+		if (!touch) return engine.toggle();
+		if (shown && !now.paused) {
+			clearTimeout(timer);
+			awake = false;
+		} else wake();
+	}
+
+	// ----------------------------------------------------------------- a TV's remote
+
+	const focused = () => (root?.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null);
+	async function focusControls() {
+		wake();
+		await tick();
+		if (!focused()) root?.querySelector<HTMLElement>('.play button')?.focus({ preventScroll: true });
+	}
+	/** While nothing shows, left and right jump. Then they go from button to button. */
+	function arrow(direction: Direction): void {
+		const sideways = direction === 'left' || direction === 'right';
+		const jump = () => engine.seekBy(direction === 'left' ? -10 : 10);
+		const at = focused();
+		if (sheet) return void moveFocus(direction, root);
+		if (!shown || !at) {
+			if (sideways) jump();
+			return void focusControls();
+		}
+		wake();
+		if (sideways && at.matches('input')) jump();
+		else moveFocus(direction, root);
+	}
+	onMount(() => {
+		wake();
+		const keys = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' } as const;
+		const key = (event: KeyboardEvent) => {
+			wake();
+			if (!isTv()) return;
+			const direction = keys[event.key as keyof typeof keys];
+			const ok = event.key === 'Enter' && !focused();
+			if (!direction && !ok) return;
+			event.preventDefault();
+			event.stopPropagation();
+			if (direction) arrow(direction);
+			else void focusControls();
+		};
+		// Before the player's own keys, where up and down are for the sound.
+		addEventListener('keydown', key, { capture: true });
+		const stopRemote = remoteTarget((action) => {
+			wake();
+			if (action === 'up' || action === 'down' || action === 'left' || action === 'right') arrow(action);
+			else if (action === 'confirm' && !focused()) engine.toggle();
+			else return false;
+			return true;
+		});
+		if (isTv()) void focusControls();
+		return () => {
+			clearTimeout(timer);
+			removeEventListener('keydown', key, { capture: true });
+			stopRemote();
+		};
+	});
+
+	// ----------------------------------------------------------------- the next episode
+
+	/** The episode someone wants to see to its end. */
+	let stayed = $state<string>();
+	const announced = $derived(
+		now.phase === 'ready' &&
+			now.hasNext &&
+			next !== undefined &&
+			stayed !== next.label &&
+			(now.ended || (settings.autoplay && now.duration > 60 && now.duration - now.time <= ANNOUNCE))
+	);
+	const seconds = $derived(settings.autoplay && !now.ended ? Math.max(1, Math.ceil(now.duration - now.time)) : undefined);
+	$effect(() => {
+		engine.autoNext = settings.autoplay && (next === undefined || stayed !== next.label);
+	});
+
+	// ----------------------------------------------------------------------- choices
+
+	const SPEEDS = ['0.5', '0.75', '1', '1.25', '1.5', '2'].map((id) => ({ id, label: `${id}×` }));
+	const audio = $derived(
+		now.languages.length > 1 || !now.audioTracks.length
+			? now.languages.map(({ id, label }) => ({ id, label }))
+			: now.audioTracks.map(({ id, label }) => ({ id: `${id}`, label }))
+	);
+	const byTrack = $derived(now.languages.length <= 1 && now.audioTracks.length > 0);
+	const options = $derived.by((): Action[] => [
+		{
+			icon: now.muted ? 'volume-x' : 'volume-2',
+			label: 'Mute',
+			pressed: now.muted,
+			onclick: () => engine.setMuted(!now.muted)
+		},
+		{ icon: 'captions', label: 'Subtitles', expanded: sheet === 'languages', onclick: () => (sheet = 'languages') },
+		{ icon: 'languages', label: 'Audio', expanded: sheet === 'languages', onclick: () => (sheet = 'languages') },
+		{ icon: 'settings', label: 'Playback settings', expanded: sheet === 'settings', onclick: () => (sheet = 'settings') },
+		...(now.hasNext ? [{ icon: 'skip-forward' as const, label: 'Next', onclick: () => engine.next() }] : []),
+		{
+			icon: screen.mode === 'off' ? 'maximize' : 'minimize',
+			label: 'Fullscreen',
+			pressed: screen.mode !== 'off',
+			onclick: toggleFullscreen
+		}
+	]);
+</script>
+
+<!-- The buttons do everything too. This is the picture itself. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div
+	class={['skin', { shown }]}
+	bind:this={root}
+	data-phase={now.phase}
+	data-mode={screen.mode}
+	onpointermove={(e) => e.pointerType === 'mouse' && wake()}
+	onfocusin={wake}
+>
+	<div class="picture" onclick={tapped} ondblclick={(e) => (e as MouseEvent).detail === 2 && matchMedia('(hover: hover)').matches && toggleFullscreen()}></div>
+	<span class="shade part"></span>
+
+	<div class="cues type-cue" data-cues>
+		{#each now.cues as cue, i (i)}<p>{cue}</p>{/each}
+	</div>
+
+	<div class="back part"><IconButton icon="arrow-left" label="Back" onclick={back} /></div>
+	<div class="name part">
+		<h1 class="type-head">{title}</h1>
+		{#if line}<p class="type-body text-muted">{line}</p>{/if}
+	</div>
+
+	{#if broken}
+		<div class="problem">
+			<PageState
+				alert={now.phase === 'stuck'}
+				title={now.phase === 'stuck' ? "This won't play right now" : 'Nothing to play here'}
+				text={now.message}
+				state={now.phase === 'stuck' ? 'stuck' : 'not-available'}
+				action={now.phase === 'stuck'
+					? { label: 'Try again', icon: 'refresh-cw', onclick: () => engine.retry() }
+					: { label: 'Go back', icon: 'arrow-left', onclick: back }}
+			/>
+			{#if now.phase === 'stuck' && now.players.length}
+				<Button icon="layers" onclick={() => (sheet = 'settings')}>Choose a source</Button>
+			{/if}
+		</div>
+	{:else}
+		<div class="transport part">
+			<IconButton size="seek" icon="rotate-ccw" label="Back 10 s" onclick={() => engine.seekBy(-10)} />
+			<span class="play">
+				<IconButton
+					size="play"
+					icon={now.paused && now.phase === 'ready' ? 'play' : 'pause'}
+					label={now.paused ? 'Play' : 'Pause'}
+					{busy}
+					onclick={() => engine.toggle()}
+				/>
+			</span>
+			<IconButton size="seek" icon="rotate-cw" label="Forward 10 s" onclick={() => engine.seekBy(10)} />
+		</div>
+		{#if now.phase !== 'ready'}
+			<p class="status type-body" role="status">
+				{now.phase === 'finding' ? 'Finding a source that works…' : 'Loading…'}
+			</p>
+		{/if}
+		<div class="timeline part">
+			<Timeline time={now.time} duration={now.duration} buffered={now.buffered} onseek={(time) => engine.seek(time)} />
+		</div>
+		<div class="options part"><Actions size="player" label="Player" actions={options} /></div>
+
+		<div class="offers">
+			{#if now.message}<p class="type-label" role="alert">{now.message}</p>{/if}
+			{#if now.subtitleError}<p class="type-label" role="alert">{now.subtitleError}</p>{/if}
+			{#if now.tapForSound}
+				<Button icon="volume-x" onclick={() => engine.setMuted(false)}>Tap for sound</Button>
+			{/if}
+			{#if now.skip && !announced}<Button icon="skip-forward" onclick={() => engine.skip()}>{now.skip.label}</Button>{/if}
+		</div>
+	{/if}
+
+	{#if announced && next && !sheet}
+		<UpNext {...next} image={next.image} {seconds} onplay={() => engine.next()} oncancel={() => (stayed = next.label)} />
+	{/if}
+
+	{#if sheet === 'languages'}
+		<Sheet inside title="Audio and subtitles" onclose={() => (sheet = undefined)}>
+			{#if audio.length}
+				<Options
+					label="Audio"
+					options={audio}
+					selected={byTrack ? `${now.audioTrack}` : (now.language ?? undefined)}
+					onselect={(id) => (byTrack ? engine.chooseAudioTrack(Number(id)) : engine.chooseLanguage(id))}
+				/>
+			{/if}
+			<Options
+				label="Subtitles"
+				options={[{ id: '', label: 'Off' }, ...now.subtitles.map(({ id, label }) => ({ id, label }))]}
+				selected={now.subtitle ?? ''}
+				onselect={(id) => engine.chooseSubtitle(id || null)}
+			/>
+		</Sheet>
+	{:else if sheet === 'settings'}
+		<Sheet inside title="Playback settings" onclose={() => (sheet = undefined)}>
+			<ul>
+				<ListItem
+					label="Autoplay next episode"
+					checked={settings.autoplay}
+					onchange={(on) => settings.setAutoplay(on)}
+				/>
+			</ul>
+			{#if now.players.length}
+				<Options
+					label="Source"
+					options={[
+						{ id: '', label: 'Auto', note: now.current?.hostLabel },
+						...now.players.map((p) => ({
+							id: p.id,
+							label: p.hostLabel,
+							note: now.failed.includes(p.id) ? "Didn't work here" : p.language.label
+						}))
+					]}
+					selected={now.auto ? '' : now.current?.id}
+					onselect={(id) => (id ? engine.choosePlayer(id) : engine.chooseAuto())}
+				/>
+			{/if}
+			<Options
+				label="Video"
+				options={[
+					{ id: 'fit', label: 'Fit to screen' },
+					{ id: 'fill', label: 'Fill screen' }
+				]}
+				selected={filled ? 'fill' : 'fit'}
+				onselect={(id) => (id === 'fill') !== filled && toggleFill()}
+			/>
+			<Options
+				label="Speed"
+				options={SPEEDS}
+				selected={`${now.rate}`}
+				onselect={(id) => engine.setRate(Number(id))}
+			/>
+		</Sheet>
+	{/if}
+</div>
+
+<style>
+	.skin {
+		position: absolute;
+		inset: 0;
+		overflow: hidden;
+		cursor: none;
+		text-shadow: var(--text-shadow);
+		--side: max(var(--page-margin), env(safe-area-inset-left), env(safe-area-inset-right));
+		--foot: calc(var(--player-foot) + env(safe-area-inset-bottom));
+	}
+	.shown {
+		cursor: auto;
+	}
+	/* Each piece fades by itself: glass inside something see-through loses what is behind it. */
+	.shade,
+	.name,
+	.timeline,
+	.part :global(.glass) {
+		transition: opacity var(--time-calm);
+	}
+	.part {
+		transition: visibility var(--time-calm);
+	}
+	.skin:not(.shown) .part {
+		visibility: hidden;
+	}
+	.skin:not(.shown) :is(.shade, .name, .timeline),
+	.skin:not(.shown) .part :global(.glass) {
+		opacity: 0;
+	}
+	.picture,
+	.shade {
+		position: absolute;
+		inset: 0;
+	}
+	.shade {
+		background: var(--shade-player);
+		pointer-events: none;
+	}
+	.back {
+		position: absolute;
+		top: calc(var(--bar-back-top) + env(safe-area-inset-top));
+		left: var(--side);
+	}
+	.transport {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		display: flex;
+		align-items: center;
+		gap: var(--player-gap);
+		transform: translate(-50%, -50%);
+	}
+	.status {
+		position: absolute;
+		top: calc(50% + var(--player-play) / 2 + var(--space-xl));
+		right: 0;
+		left: 0;
+		text-align: center;
+		pointer-events: none;
+	}
+	.problem {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		display: grid;
+		justify-items: center;
+		gap: var(--space-l);
+		width: min(var(--next-width), 100% - 2 * var(--page-margin));
+		transform: translate(-50%, -50%);
+	}
+	.name {
+		position: absolute;
+		right: var(--side);
+		bottom: calc(var(--foot) + var(--player-options-height) + var(--player-name-foot));
+		left: var(--side);
+		display: grid;
+		gap: var(--space-2xs);
+		pointer-events: none;
+	}
+	.timeline {
+		position: absolute;
+		right: var(--side);
+		bottom: calc(var(--foot) + var(--player-options-height) + var(--space-xl));
+		left: var(--side);
+	}
+	.options {
+		position: absolute;
+		right: 0;
+		bottom: var(--foot);
+		left: 0;
+		display: grid;
+		justify-items: center;
+		pointer-events: none;
+	}
+	.options > :global(*) {
+		pointer-events: auto;
+	}
+	.offers {
+		position: absolute;
+		right: var(--side);
+		bottom: calc(var(--foot) + var(--player-options-height) + var(--player-name-foot));
+		display: grid;
+		justify-items: end;
+		gap: var(--space-m);
+	}
+	.cues {
+		position: absolute;
+		right: var(--side);
+		bottom: var(--foot);
+		left: var(--side);
+		text-align: center;
+		text-shadow: var(--cue-shadow);
+		text-wrap: balance;
+		white-space: pre-line;
+		pointer-events: none;
+		transition: transform var(--time-calm) var(--time-ease);
+	}
+	.shown .cues {
+		transform: translateY(calc(-1 * (var(--player-options-height) + var(--player-name-foot) + var(--line-head))));
+	}
+	/* A phone on its side: everything along the top, only the line at the bottom. */
+	@container player (max-height: 479px) {
+		.skin {
+			--player-options-height: var(--player-small-options);
+			--player-option: var(--player-small-option);
+			--foot: calc(var(--space-s) + env(safe-area-inset-bottom));
+		}
+		.name {
+			top: calc(var(--bar-back-top) + env(safe-area-inset-top));
+			right: auto;
+			bottom: auto;
+			left: calc(var(--side) + var(--round-size) + var(--space-l));
+			max-width: 45%;
+			gap: 0;
+		}
+		.name :is(h1, p) {
+			overflow: hidden;
+			font: var(--type-card);
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		.name p {
+			font: var(--type-meta);
+		}
+		.options {
+			top: calc(var(--bar-back-top) + env(safe-area-inset-top));
+			right: var(--side);
+			bottom: auto;
+			left: auto;
+		}
+		.timeline {
+			bottom: var(--foot);
+		}
+		.offers {
+			bottom: calc(var(--foot) + var(--space-2xl) + var(--space-xl));
+		}
+		.shown .cues {
+			transform: translateY(calc(-1 * (var(--space-2xl) + var(--space-xl))));
+		}
+	}
+</style>

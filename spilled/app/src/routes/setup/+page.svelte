@@ -1,52 +1,41 @@
 <script lang="ts">
 	import { actions } from '#lib/api/index.ts';
 	import { signedIn } from '#lib/app.svelte.ts';
+	import Field from '#lib/ui/Field.svelte';
+	import Form from '#lib/ui/Form.svelte';
+	import Page from '#lib/ui/Page.svelte';
 
-	let busy = $state(false);
-	let problem = $state('');
-
-	async function submit(event: SubmitEvent) {
-		event.preventDefault();
-		if (busy) return;
-		const form = new FormData(event.currentTarget as HTMLFormElement);
+	async function submit(form: FormData) {
 		const text = (name: string) => String(form.get(name) ?? '');
-		busy = true;
-		problem = '';
-		try {
-			const login = text('username').trim().toLowerCase();
-			const account = await actions.setup(login, text('password'), text('name').trim() || login);
-			await signedIn(account, '/');
-		} catch (cause) {
-			problem = (cause as Error).message;
-		} finally {
-			busy = false;
-		}
+		const login = text('username').trim().toLowerCase();
+		const account = await actions.setup(login, text('password'), text('name').trim() || login);
+		await signedIn(account, '/');
 	}
 </script>
 
-<svelte:head><title>Set up · Spilled Cinema</title></svelte:head>
-<main>
-	<h1>Set up this server</h1>
-	<p>The first account owns the server.</p>
-	<form method="post" onsubmit={submit}>
-		<label>Your name <input name="name" autocomplete="name" /></label>
-		<label>
-			Username
-			<input
-				name="username"
-				autocomplete="username"
-				autocapitalize="none"
-				spellcheck="false"
-				minlength="2"
-				maxlength="40"
-				required
-			/>
-		</label>
-		<label>
-			Password
-			<input name="password" type="password" autocomplete="new-password" minlength="8" required />
-		</label>
-		<button disabled={busy}>Create account</button>
-	</form>
-	{#if problem}<p role="alert">{problem}</p>{/if}
-</main>
+<Page title="Set up this server" tab="Set up" note="The first account owns the server." kind="side">
+	<Form submit="Create account" onsubmit={submit}>
+		<Field label="Your name" icon="user" name="name" autocomplete="name" />
+		<Field
+			label="Username"
+			icon="log-in"
+			name="username"
+			autocomplete="username"
+			autocapitalize="none"
+			spellcheck="false"
+			minlength={2}
+			maxlength={40}
+			required
+		/>
+		<Field
+			label="Password"
+			icon="lock"
+			hint="At least 8 characters."
+			name="password"
+			type="password"
+			autocomplete="new-password"
+			minlength={8}
+			required
+		/>
+	</Form>
+</Page>

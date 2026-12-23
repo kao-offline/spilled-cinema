@@ -1,17 +1,23 @@
 <script lang="ts">
-	import { fold } from '#lib/api/format.ts';
-	import Cards from '#lib/ui/Cards.svelte';
-	import { itemCard } from '#lib/ui/cards.ts';
+	import { progressCard } from '#lib/ui/cards.ts';
+	import Page from '#lib/ui/Page.svelte';
+	import Row from '#lib/ui/Row.svelte';
+	import Shelf from '#lib/ui/Shelf.svelte';
 
 	let { data } = $props();
-	let filter = $state('');
-	const shown = $derived(data.vault.list.filter((item) => fold(item.title).includes(fold(filter))));
+	const { vault } = $derived(data);
+	/** With the name below the picture here, so the line about it stays out. */
+	const going = $derived(vault.upNext.map(progressCard));
 </script>
 
-<svelte:head><title>Vault · Spilled Cinema</title></svelte:head>
-<main>
-	<h1>Vault</h1>
-	<label>Filter <input type="search" bind:value={filter} /></label>
-	{#if data.vault.loaded && !data.vault.list.length}<p>Nothing here yet.</p>{/if}
-	<Cards cards={shown.map(itemCard)} eager={6} />
-</main>
+<Page title="My vault">
+	{#if going.length}<Row title="Continue watching" kind="still" cards={going} eager={4} />{/if}
+	<Shelf
+		title="All titles"
+		items={vault.loaded || vault.list.length ? vault.list : undefined}
+		empty={{
+			title: 'Your vault is empty',
+			text: 'Films and series you open are kept here, with the place where you stopped.'
+		}}
+	/>
+</Page>

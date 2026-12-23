@@ -9,13 +9,23 @@
 		type AnimeFilter,
 		type AudioFilter
 	} from '#lib/feed.svelte.ts';
-	import Cards from '#lib/ui/Cards.svelte';
+	import Button from '#lib/ui/Button.svelte';
+	import Buttons from '#lib/ui/Buttons.svelte';
 	import { feedCard, hitCard } from '#lib/ui/cards.ts';
-	import QueryState from '#lib/ui/QueryState.svelte';
+	import Field from '#lib/ui/Field.svelte';
+	import Form from '#lib/ui/Form.svelte';
+	import Options from '#lib/ui/Options.svelte';
+	import Page from '#lib/ui/Page.svelte';
+	import PageState from '#lib/ui/PageState.svelte';
+	import Problem from '#lib/ui/Problem.svelte';
+	import Row from '#lib/ui/Row.svelte';
+	import Sheet from '#lib/ui/Sheet.svelte';
+	import Tabs from '#lib/ui/Tabs.svelte';
 
 	let { data } = $props();
 	let audio = $state<AudioFilter>('all');
 	let anime = $state<AnimeFilter>('all');
+	let filtering = $state(false);
 
 	const pager = $derived.by(() => {
 		const { source, feed, first } = data;
@@ -32,52 +42,63 @@
 	});
 
 	const base = $derived(`/source/${data.source.id}?feed=${data.feed ?? ''}`);
-	let timer: ReturnType<typeof setTimeout>;
-	function search(event: Event) {
-		const q = (event.currentTarget as HTMLInputElement).value.trim();
-		clearTimeout(timer);
-		timer = setTimeout(() => {
-			void goto(q ? `${base}&q=${encodeURIComponent(q)}` : base, { replace: true, reset: false });
-		}, 250);
+	const tabs = $derived(
+		data.feeds.map(({ id, title }) => ({ id, label: title, href: `/source/${data.source.id}?feed=${id}` }))
+	);
+	const options = (filters: readonly { id: string; title: string }[]) =>
+		filters.map(({ id, title }) => ({ id, label: title }));
+	const more = { label: 'Filter', onclick: () => (filtering = true) };
+
+	function search(values: FormData) {
+		const q = String(values.get('q') ?? '').trim();
+		filtering = false;
+		return goto(q ? `${base}&q=${encodeURIComponent(q)}` : base, { reset: false });
 	}
 </script>
 
-<svelte:head><title>{data.source.label} · Spilled Cinema</title></svelte:head>
-<main>
-	<h1>{data.source.label}</h1>
-	<form action={`/source/${data.source.id}`}>
-		<input type="hidden" name="feed" value={data.feed ?? ''} />
-		<label>Search here <input type="search" name="q" value={data.q} oninput={search} /></label>
-	</form>
+<Page title={data.source.label}>
+	{#if tabs.length > 1}<Tabs label="Feeds" {tabs} selected={data.q ? undefined : data.feed} />{/if}
 	{#if data.results}
-		<QueryState query={data.results} />
-		{#if data.results.data?.length === 0}<p>Nothing matches “{data.q}”.</p>{/if}
-		<Cards cards={(data.results.data ?? []).map((hit) => hitCard(hit, data.providers?.data))} eager={6} />
-	{:else if pager && data.first}
-		<nav aria-label="Feeds">
-			{#each data.feeds as feed (feed.id)}
-				<a
-					href={`/source/${data.source.id}?feed=${feed.id}`}
-					aria-current={feed.id === data.feed ? 'page' : undefined}>{feed.title}</a
-				>
-			{/each}
-		</nav>
-		{#if knowsAudio}<fieldset>
-			<legend>Audio</legend>
-			{#each AUDIO_FILTERS as filter (filter.id)}
-				<label><input type="radio" name="audio" value={filter.id} bind:group={audio} />{filter.title}</label>
-			{/each}
-		</fieldset>{/if}
-		{#if knowsAnime}<fieldset>
-			<legend>Anime</legend>
-			{#each ANIME_FILTERS as filter (filter.id)}
-				<label><input type="radio" name="anime" value={filter.id} bind:group={anime} />{filter.title}</label>
-			{/each}
-		</fieldset>{/if}
-		<QueryState query={data.first} />
-		<Cards cards={shown.map(feedCard)} eager={6} />
-		{#if pager.next !== null}
-			<button type="button" onclick={() => pager.more()} disabled={pager.loading}>Show more</button>
+		{const hits = $derived(data.results.data)}
+		<Problem query={data.results} title="The search didn't work" />
+		{#if hits?.length === 0}
+			<PageState
+				title={`Nothing matches “${data.q}”`}
+				state="empty"
+				action={{ label: 'Show everything', href: base }}
+			/>
+		{:else if hits || !data.results.error}
+			<Row title={`“${data.q}”`} all {more} eager={6} cards={hits?.map((hit) => hitCard(hit, data.providers?.data))} />
 		{/if}
+	{:else if pager && data.first}
+		<Problem query={data.first} />
+		{#if data.first.data || !data.first.error}
+			<Row title="Browse" all {more} eager={6} cards={data.first.data && shown.map(feedCard)}>
+				{#snippet empty()}
+					<PageState title="Nothing here right now" state="empty" />
+				{/snippet}
+			</Row>
+		{/if}
+		{#if pager.next !== null}
+			<Buttons><Button flat onclick={() => pager.more()} busy={pager.loading}>Show more</Button></Buttons>
+		{/if}
+	{:else}
+		<Form flat submit="Search" onsubmit={search}>
+			<Field flat label={`Search in ${data.source.label}`} icon="search" type="search" name="q" value={data.q} />
+		</Form>
 	{/if}
-</main>
+</Page>
+
+{#if filtering}
+	<Sheet title="Filter" onclose={() => (filtering = false)}>
+		<Form kind="glass" flat submit="Search" onsubmit={search}>
+			<Field flat label={`Search in ${data.source.label}`} icon="search" type="search" name="q" value={data.q} enterkeyhint="search" />
+		</Form>
+		{#if knowsAudio}
+			<Options label="Audio" options={options(AUDIO_FILTERS)} selected={audio} onselect={(id) => (audio = id as AudioFilter)} />
+		{/if}
+		{#if knowsAnime}
+			<Options label="Anime" options={options(ANIME_FILTERS)} selected={anime} onselect={(id) => (anime = id as AnimeFilter)} />
+		{/if}
+	</Sheet>
+{/if}

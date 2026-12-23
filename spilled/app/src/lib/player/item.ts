@@ -66,11 +66,12 @@ async function answer<T>(query: { ready: Promise<void>; data?: T; error?: Error 
 export function sourceItem(
 	ref: TitleRef,
 	code: string,
-	{ title, progress }: { title: Title | undefined; progress: Progress | undefined }
+	{ title, progress, source }: { title: Title | undefined; progress: Progress | undefined; source?: string | undefined }
 ): Item {
 	return {
 		key: progressKey(ref.provider, ref.kind, ref.slug, code),
 		resume: progress && !watched(progress) ? progress.t : 0,
+		source,
 		hasNext: Boolean(nextEpisode(title, code)),
 		play: (request, signal) => findPlay(ref, code, request, signal),
 		players: async () => (await answer(reads().players(ref, code))).players,

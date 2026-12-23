@@ -1,22 +1,44 @@
 <script lang="ts">
-	import { beforeNavigate, goto } from '$app/navigation';
-	import { page, updated } from '$app/state';
+	import '#lib/design/theme.css';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+	import { navigating, page, updated } from '$app/state';
 	import { onMount } from 'svelte';
 	import { markHydrated } from '#lib/api/load.ts';
 	import { tabCache } from '#lib/api/index.ts';
 	import { notices, openVault } from '#lib/app.svelte.ts';
 	import { gate } from '#lib/auth/gate.ts';
+	import { isTv } from '#lib/design/size.ts';
+	import { quality } from '#lib/glass/quality.svelte.ts';
+	import { animate } from '#lib/glass/spring.ts';
 	import { prefetchOnIntent } from '#lib/prefetch.ts';
-	import { navigation } from '#lib/ui/navigation.ts';
-	import { warmFonts } from '#lib/ui/warm.ts';
+	import { getPref } from '#lib/prefs.ts';
+	import { arrowKey, focusPage, tvDock } from '#lib/remote/tv.svelte.ts';
+	import { settings } from '#lib/settings.svelte.ts';
+	import Dock from '#lib/ui/Dock.svelte';
+	import { pageMenu } from '#lib/ui/menu.svelte.ts';
+	import MoreMenu from '#lib/ui/MoreMenu.svelte';
+	import { DOCK, dockPlace, hasLogo, sourceTabs } from '#lib/ui/navigation.ts';
+	import Notice from '#lib/ui/Notice.svelte';
+	import TopBar from '#lib/ui/TopBar.svelte';
 
 	let { data, children } = $props();
 	const session = $derived(data.session.data);
-	const places = $derived(navigation(session, data.providers?.data));
 	const watching = $derived(/^\/(watch|file|device)\//.test(page.url.pathname));
-	const bare = $derived(watching || page.url.pathname.startsWith('/lab/'));
+	/** The way in: nothing to go to yet. */
+	const outside = $derived(/^\/(login|setup)$/.test(page.url.pathname));
+	const bare = $derived(watching || outside || page.url.pathname.startsWith('/lab/'));
+	/** The dock answers a tap at once, before the page is there. */
+	const going = $derived(navigating.to?.url.pathname ?? page.url.pathname);
+	const path = $derived(page.url.pathname);
+	const place = $derived(dockPlace(path));
+	const sources = $derived(sourceTabs(data.providers?.data));
+
+	let menu = $state(false);
 
 	onMount(() => {
+		settings.open();
+		quality.forced = settings.level;
+		const stopGlass = quality.start();
 		markHydrated();
 		// The tests and the speed check wait for this.
 		performance.mark('spilled:ready');
@@ -46,21 +68,40 @@
 		addEventListener('online', online);
 		document.addEventListener('visibilitychange', visibility);
 
-		if (localStorage.getItem('spilled-remote')) {
-			void import('#lib/remote/receiver.ts').then(({ listenToRemote, pairedToken }) => {
-				const token = pairedToken();
-				if (token) listenToRemote(token);
+		// Slow frames while scrolling count too when glass decides how much it can do.
+		let quiet = 0;
+		const scrolling = () => {
+			quiet = performance.now() + 150;
+			animate((_, now) => now < quiet, { follows: true });
+		};
+		addEventListener('scroll', scrolling, { passive: true });
+
+		// Phones control a TV of the same account, and any screen that once asked for it.
+		if (settings.tv || getPref('spilled-remote')) {
+			void data.session.ready.then(async () => {
+				if (!data.session.data?.account) return;
+				const { pairScreen } = await import('#lib/remote/receiver.ts');
+				await pairScreen().catch(() => {});
 			});
 		}
+		const keys = (event: KeyboardEvent) => isTv() && !watching && arrowKey(event);
+		addEventListener('keydown', keys);
+		if (isTv()) focusPage();
 		const stopPrefetch = prefetchOnIntent();
-		const stopWarming = warmFonts();
 		return () => {
-			stopWarming();
+			stopGlass();
 			stopPrefetch();
+			removeEventListener('keydown', keys);
+			removeEventListener('scroll', scrolling);
 			removeEventListener('pagehide', leave);
 			removeEventListener('online', online);
 			document.removeEventListener('visibilitychange', visibility);
 		};
+	});
+
+	afterNavigate(() => {
+		menu = false;
+		if (isTv() && !watching) focusPage();
 	});
 
 	// A new version is out. Switching screens is when a full load goes unnoticed, except
@@ -72,28 +113,20 @@
 	});
 </script>
 
-{#if !bare}
-	<header>
-		<nav aria-label="Main">
-			{#each [...places.main, ...places.more] as { href, label } (href)}
-				<a {href}>{label}</a>
-			{/each}
-		</nav>
-	</header>
-{/if}
-
 {@render children()}
 
-<div role="status" aria-live="polite">{notices.current?.text ?? ''}</div>
+{#if !bare}
+	<TopBar
+		kind={hasLogo(path) ? 'home' : 'back'}
+		{sources}
+		source={going.startsWith('/source/') ? going : going === '/' ? '/' : undefined}
+		menuOpen={menu}
+		onmenu={() => (menu = true)}
+	/>
+	{#if place}<Dock places={DOCK} current={dockPlace(going) ?? place} open={tvDock.open} />{/if}
+	{#if menu}
+		<MoreMenu items={pageMenu.items} sources={sources.slice(1)} {session} onclose={() => (menu = false)} />
+	{/if}
+{/if}
 
-<style>
-	/* Below 16px an iPhone zooms the page when a field gets focus. */
-	:global(input, select, textarea) {
-		font-size: 16px;
-	}
-	/* The size attributes only reserve the right shape. */
-	:global(img) {
-		max-width: 100%;
-		height: auto;
-	}
-</style>
+<Notice text={notices.current?.text} />

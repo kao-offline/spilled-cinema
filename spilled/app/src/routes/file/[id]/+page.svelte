@@ -3,8 +3,8 @@
 	import { onMount } from 'svelte';
 	import { watched } from '#lib/api/format.ts';
 	import { fileItem } from '#lib/player/item.ts';
-	import PlainControls from '#lib/player/PlainControls.svelte';
 	import Player from '#lib/player/Player.svelte';
+	import Skin from '#lib/player/Skin.svelte';
 
 	let { data } = $props();
 	const file = $derived(data.files.data?.find((f) => f.id === data.id));
@@ -34,7 +34,6 @@
 <svelte:head><title>{file?.title ?? 'Video'} · Spilled Cinema</title></svelte:head>
 <main>
 	<Player {item} now={{ title: file?.title ?? '' }} onprogress={save} onnext={() => {}} onback={() => goto('/downloads')}>
-		{#snippet controls(player)}<PlainControls {...player} />{/snippet}
+		{#snippet controls(player)}<Skin {...player} title={file?.title ?? ''} />{/snippet}
 	</Player>
-	<h1>{file?.title ?? ''}</h1>
 </main>

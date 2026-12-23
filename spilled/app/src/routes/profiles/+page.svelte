@@ -1,54 +1,71 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { actions, tabCache, type Profile } from '#lib/api/index.ts';
-	import { chooseProfile } from '#lib/app.svelte.ts';
-	import QueryState from '#lib/ui/QueryState.svelte';
+	import { chooseProfile, notices } from '#lib/app.svelte.ts';
+	import Field from '#lib/ui/Field.svelte';
+	import Form from '#lib/ui/Form.svelte';
+	import IconButton from '#lib/ui/IconButton.svelte';
+	import ListItem from '#lib/ui/ListItem.svelte';
+	import Menu from '#lib/ui/Menu.svelte';
+	import Page from '#lib/ui/Page.svelte';
+	import Panel from '#lib/ui/Panel.svelte';
+	import Problem from '#lib/ui/Problem.svelte';
 
 	let { data } = $props();
-	let name = $state('');
-	let problem = $state('');
+	const profiles = $derived(data.profiles.data);
+	/** The one about to be deleted, with everything saved in it. */
+	let leaving = $state.raw<Profile>();
 
 	function pick(profile: Profile) {
 		chooseProfile(profile);
 		void goto('/');
 	}
-	async function change(action: () => Promise<unknown>) {
-		problem = '';
-		try {
-			await action();
-			await tabCache().refresh(data.profiles, { persist: true });
-		} catch (cause) {
-			problem = (cause as Error).message;
-		}
+	const refresh = () => tabCache().refresh(data.profiles, { persist: true });
+	async function add(values: FormData, form: HTMLFormElement) {
+		await actions.createProfile(String(values.get('name') ?? '').trim());
+		form.reset();
+		await refresh();
 	}
-	function add(event: SubmitEvent) {
-		event.preventDefault();
-		void change(async () => {
-			await actions.createProfile(name.trim());
-			name = '';
-		});
+	async function remove(profile: Profile) {
+		try {
+			await actions.deleteProfile(profile.id);
+			await refresh();
+		} catch (cause) {
+			notices.show((cause as Error).message);
+		}
 	}
 </script>
 
-<svelte:head><title>Profiles · Spilled Cinema</title></svelte:head>
-<main>
-	<h1>Who is watching?</h1>
-	<QueryState query={data.profiles} />
-	<ul>
-		{#each data.profiles.data ?? [] as profile (profile.id)}
-			<li>
-				<button type="button" onclick={() => pick(profile)}>{profile.name}</button>
-				{#if (data.profiles.data?.length ?? 0) > 1}
-					<button type="button" onclick={() => change(() => actions.deleteProfile(profile.id))}>
-						Delete {profile.name}
-					</button>
-				{/if}
-			</li>
-		{/each}
-	</ul>
-	<form onsubmit={add}>
-		<label>New profile <input bind:value={name} maxlength="40" required /></label>
-		<button>Add</button>
-	</form>
-	{#if problem}<p role="alert">{problem}</p>{/if}
-</main>
+<Page title="Who is watching?" tab="Profiles" kind="narrow">
+	<Problem query={data.profiles} />
+	{#if profiles}
+		<Panel>
+			{#each profiles as profile (profile.id)}
+				<ListItem icon="user" label={profile.name} onclick={() => pick(profile)}>
+					{#snippet beside()}
+						{#if profiles.length > 1}
+							<IconButton flat size="small" icon="trash-2" label={`Delete ${profile.name}`} onclick={() => (leaving = profile)} />
+						{/if}
+					{/snippet}
+				</ListItem>
+			{/each}
+		</Panel>
+	{/if}
+	<Form flat kind="glass" title="New profile" submit="Add" onsubmit={add}>
+		<Field flat label="Name" name="name" maxlength={40} autocomplete="off" required />
+	</Form>
+</Page>
+
+{#if leaving}
+	{const profile = $derived(leaving)}
+	<Menu
+		title={`Delete ${profile.name}?`}
+		groups={[
+			[
+				{ icon: 'trash-2', label: 'Delete it and its vault', onselect: () => void remove(profile) },
+				{ icon: 'x', label: 'Keep it' }
+			]
+		]}
+		onclose={() => (leaving = undefined)}
+	/>
+{/if}

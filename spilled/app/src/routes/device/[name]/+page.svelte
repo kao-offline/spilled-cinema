@@ -5,8 +5,11 @@
 	import { deviceFiles } from '#lib/offline/files.svelte.ts';
 	import { fileItem } from '#lib/player/item.ts';
 	import type { Item } from '#lib/player/engine.ts';
-	import PlainControls from '#lib/player/PlainControls.svelte';
 	import Player from '#lib/player/Player.svelte';
+	import Skin from '#lib/player/Skin.svelte';
+
+	import Page from '#lib/ui/Page.svelte';
+	import PageState from '#lib/ui/PageState.svelte';
 
 	let { data } = $props();
 	let item = $state.raw<Item>();
@@ -52,10 +55,14 @@
 </script>
 
 <svelte:head><title>{file?.title ?? 'Video'} · Spilled Cinema</title></svelte:head>
+{#if problem}
+	<Page title="This video won't play" kind="narrow">
+		<PageState alert title={problem} action={{ label: 'Downloads', icon: 'download', href: '/downloads' }} />
+	</Page>
+{:else}
 <main>
-	{#if problem}<p role="alert">{problem}</p>{/if}
 	<Player {item} now={{ title: file?.title ?? '' }} onprogress={save} onnext={() => {}} onback={() => goto('/downloads')}>
-		{#snippet controls(player)}<PlainControls {...player} />{/snippet}
+		{#snippet controls(player)}<Skin {...player} title={file?.title ?? ''} />{/snippet}
 	</Player>
-	<h1>{file?.title ?? ''}</h1>
 </main>
+{/if}

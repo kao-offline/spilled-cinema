@@ -13,6 +13,9 @@
 
 <script lang="ts">
 	import { onMount, untrack, type Snippet } from 'svelte';
+	import { currentSize } from '../design/size.ts';
+	import { SHADES } from '../design/theme.ts';
+	import { backdrop } from '../glass/backdrop.ts';
 	import { getPref, setPref } from '../prefs.ts';
 	import { remoteTarget, reportToRemote } from '../remote/receiver.ts';
 	import { isTouch } from './device.ts';
@@ -53,8 +56,9 @@
 
 	onMount(() => {
 		const video = playerVideo();
-		video.style.cssText = 'display:block;width:100%;height:100%;background:#000';
 		root.prepend(video);
+		// Glass lies on it.
+		const uncover = backdrop(0, () => SHADES.player[['phone', 'desktop', 'tv'].indexOf(currentSize())]!)(video);
 		touch = isTouch();
 		fit = (getPref('spilled-fit') as FitChoice | null) ?? 'auto';
 		const player = new PlayerEngine(
@@ -109,6 +113,7 @@
 			stopRemote();
 			unsubscribe();
 			screen?.destroy();
+			uncover?.();
 			player.destroy();
 			video.remove();
 			if (theme && color) theme.content = color;
@@ -143,7 +148,6 @@
 	bind:this={root}
 	aria-label="Player"
 	style:--player-fit={filled ? 'cover' : 'contain'}
-	style="position:relative;background:#000"
 >
 	{#if engine && playing}
 		{@render controls({
@@ -159,7 +163,19 @@
 </section>
 
 <style>
+	section {
+		position: relative;
+		width: 100%;
+		height: 100dvh;
+		overflow: hidden;
+		background: var(--screen);
+		container: player / size;
+	}
 	section > :global(video) {
+		display: block;
+		width: 100%;
+		height: 100%;
+		background: var(--screen);
 		object-fit: var(--player-fit);
 	}
 </style>

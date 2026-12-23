@@ -1,13 +1,16 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { titleHref } from '#lib/api/format.ts';
+	import { placesToWatch, titleHref } from '#lib/api/format.ts';
 	import { reads } from '#lib/api/index.ts';
-	import Picture from '#lib/ui/Picture.svelte';
+	import Hero from '#lib/ui/Hero.svelte';
 	import NoSources from '#lib/ui/NoSources.svelte';
-	import QueryState from '#lib/ui/QueryState.svelte';
+	import Page from '#lib/ui/Page.svelte';
+	import PageState from '#lib/ui/PageState.svelte';
+	import Problem from '#lib/ui/Problem.svelte';
 
 	let { data } = $props();
 	const found = $derived(data.match.data);
+	const item = $derived(found?.item);
 
 	// One of our sources has it: go to its page there. Back skips this stop.
 	$effect(() => {
@@ -18,18 +21,26 @@
 	});
 </script>
 
-<svelte:head><title>{found ? `${found.item.title} · ` : ''}Spilled Cinema</title></svelte:head>
-<main>
-	{#if found}
-		<h1>{found.item.title}</h1>
-		<Picture url={found.item.backdrop} role="hero" sizes="100vw" width={1280} height={720} priority />
-		<p>{found.item.overview ?? ''}</p>
+{#if data.match.error && !found}
+	<Page title="Title" quiet><Problem query={data.match} title="This title didn't load" /></Page>
+{:else}
+	<Page title={item?.title ?? 'Looking for it'} kind="title" art={item?.backdrop}>
+		{#snippet hero()}
+			<Hero
+				title={item?.title ?? 'One moment…'}
+				rating={item?.rating}
+				meta={item ? [item.year, item.kind === 'movie' ? 'Film' : 'Series'] : ['Looking for it on your sources']}
+				text={item?.overview ?? ''}
+			/>
+		{/snippet}
 		<NoSources providers={data.providers} />
-		{#if !found.matches.length && data.providers?.data?.length !== 0}
-			<p data-state="no-source">None of this server's sources has this title right now.</p>
+		{#if found && !found.matches.length && (!data.providers?.data || placesToWatch(data.providers.data).length)}
+			<PageState
+				title="No source has this right now"
+				text="None of this server's sources has this title right now."
+				state="no-source"
+				action={{ label: 'Explore', icon: 'compass', href: '/explore' }}
+			/>
 		{/if}
-	{:else}
-		<h1>Looking for it on your sources…</h1>
-		<QueryState query={data.match} />
-	{/if}
-</main>
+	</Page>
+{/if}

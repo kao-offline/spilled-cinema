@@ -17,6 +17,8 @@ export type Item = {
 	key: string;
 	/** Seconds to start at. */
 	resume: number;
+	/** A source to start with, instead of the best one. */
+	source?: string | undefined;
 	hasNext: boolean;
 	/** Finds a stream that works. Rejects with a message for the viewer. */
 	play(request: PlayRequest, signal: AbortSignal): Promise<Play>;
@@ -146,6 +148,8 @@ const noMemory: Memory = { get: () => null, set: () => {} };
  */
 export class PlayerEngine {
 	readonly video: HTMLVideoElement;
+	/** Whether the next episode starts at the end of this one. */
+	autoNext = true;
 	#on: EngineEvents;
 	#memory: Memory;
 	#open: OpenStream;
@@ -214,7 +218,7 @@ export class PlayerEngine {
 		this.#itemAbort = new AbortController();
 		this.#skipHosts = [];
 		this.#strict = false;
-		this.#source = undefined;
+		this.#source = item.source;
 		this.#lang = this.#memory.get('lang');
 		this.#at = item.resume > RESUME_FROM ? item.resume : 0;
 		this.#resuming = this.#at > 0;
@@ -229,6 +233,7 @@ export class PlayerEngine {
 			tapForSound,
 			rate: this.video.playbackRate,
 			hasNext: item.hasNext,
+			auto: !item.source,
 			language: this.#lang
 		});
 
@@ -656,7 +661,7 @@ export class PlayerEngine {
 		on('ended', () => {
 			this.#set({ ended: true, paused: true });
 			this.#saveNow();
-			if (this.#item?.hasNext) this.#on.next();
+			if (this.#item?.hasNext && this.autoNext) this.#on.next();
 		});
 		on('error', () => {
 			const id = this.#streamId;

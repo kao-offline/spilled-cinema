@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import {
-		canPlay,
 		episodeLabel,
 		flatEpisodes,
 		nextEpisode,
@@ -10,11 +10,10 @@
 		titleHref,
 		watchHref
 	} from '#lib/api/format.ts';
-	import { download } from '#lib/downloads.svelte.ts';
 	import { artwork } from '#lib/images.ts';
 	import { warmPlay, progressEntry, sourceItem } from '#lib/player/item.ts';
-	import PlainControls from '#lib/player/PlainControls.svelte';
 	import Player from '#lib/player/Player.svelte';
+	import Skin from '#lib/player/Skin.svelte';
 
 	let { data } = $props();
 	const title = $derived(data.title.data ?? data.saved);
@@ -31,7 +30,8 @@
 		data.vault.loaded || waited
 			? sourceItem(data.ref, data.code, {
 					title,
-					progress: data.vault.progressFor(id, data.code)
+					progress: data.vault.progressFor(id, data.code),
+					source: page.url.searchParams.get('source') ?? undefined
 				})
 			: undefined
 	);
@@ -41,6 +41,7 @@
 		artwork: artwork(entry?.episode.still ?? title?.meta?.backdrop, 'still')?.src
 	});
 
+	const following = $derived(nextEpisode(title, data.code));
 	const NEXT_SOON = 60;
 	function save(t: number, d: number, settled: boolean) {
 		const { provider, kind, slug } = data.ref;
@@ -51,13 +52,11 @@
 			sentAt = Date.now();
 			void data.vault.flush();
 		}
-		const next = nextEpisode(title, data.code);
-		if (next && d - t < NEXT_SOON) warmPlay(data.ref, next.episode.code);
+		if (following && d - t < NEXT_SOON) warmPlay(data.ref, following.episode.code);
 	}
 	let sentAt = 0;
 
 	function next() {
-		const following = nextEpisode(title, data.code);
 		// One step back from any episode leads to the title.
 		if (following) {
 			void goto(watchHref(data.ref, following.episode.code), { replace: true, reset: false });
@@ -71,30 +70,17 @@
 
 <main>
 	<Player {item} {now} onprogress={save} onnext={next} onback={() => goto(titleHref(data.ref), { replace: true })}>
-		{#snippet controls(player)}<PlainControls {...player} />{/snippet}
+		{#snippet controls(player)}
+			<Skin
+				{...player}
+				title={title?.title ?? ''}
+				line={entry && [episodeLabel(entry), entry.episode.title].filter(Boolean).join(' · ')}
+				next={following && {
+					label: episodeLabel(following),
+					title: following.episode.title ?? '',
+					image: following.episode.still
+				}}
+			/>
+		{/snippet}
 	</Player>
-	<h1>{now.title}</h1>
-	<p>{now.context ?? ''}</p>
-	{#if canPlay(title) && canPlay(entry?.episode)}
-		<button
-			type="button"
-			onclick={() =>
-				download(data.ref, data.code, [title?.title, entry && episodeLabel(entry)].filter(Boolean).join(' '))}
-			>Download</button
-		>
-	{/if}
-	{#if title?.kind === 'series'}
-		<ol>
-			{#each flatEpisodes(title).filter((e) => canPlay(e.episode)) as e (e.episode.code)}
-				<li>
-					<a
-						href={watchHref(data.ref, e.episode.code)}
-						data-sveltekit-replacestate
-						aria-current={e.episode.code === data.code ? 'page' : undefined}
-						>{episodeLabel(e)} {e.episode.title ?? ''}</a
-					>
-				</li>
-			{/each}
-		</ol>
-	{/if}
 </main>
