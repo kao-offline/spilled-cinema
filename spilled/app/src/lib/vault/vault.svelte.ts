@@ -66,6 +66,8 @@ export class Vault {
 	#seed = $state.raw<VaultSeed>({ upNext: [], list: [] });
 	/** True once there is a real copy to show, from this device or the server. */
 	loaded = $state(false);
+	/** The last try to get the server's copy didn't work. */
+	failed = $state(false);
 
 	#sending: Promise<void> | undefined;
 	#sendingProgress: Promise<void> | undefined;
@@ -150,7 +152,9 @@ export class Vault {
 			const state = await this.#state(profile);
 			if (this.#profile !== profile) return;
 			if (saves === this.#saves) this.#accept(state);
+			this.failed = false;
 		} catch {
+			this.failed = this.#profile === profile;
 			// Offline or signed out: this device's copy stays on screen.
 		}
 		this.#kick();
@@ -166,6 +170,7 @@ export class Vault {
 		this.#attempts = { list: 0, progress: 0 };
 		this.#restoring = false;
 		this.loaded = false;
+		this.failed = false;
 	}
 
 	/** Signing out: nothing of this profile stays on the device. */

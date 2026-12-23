@@ -20,6 +20,7 @@ import type {
 	Play,
 	Profile,
 	Provider,
+	RemoteSession,
 	SearchHit,
 	Segment,
 	Session,
@@ -163,6 +164,13 @@ export const actions = {
 	startDownload: (ref: TitleRef, code: string, lang?: string | null) =>
 		send<DownloadJob>('POST', '/api/downloads', { ...ref, code, lang: lang ?? undefined }),
 	removeDownload: (id: string) => send('DELETE', `/api/downloads/${enc(id)}`),
+
+	/** Every phone and screen of an account gets the same one, until someone asks for a fresh one. */
+	pairRemote: (fresh = false) =>
+		send<RemoteSession>('POST', `/api/remote/session${fresh ? '?fresh=1' : ''}`, {}),
+	/** Whether a screen was listening. */
+	remoteAction: (token: string, action: string) =>
+		send<{ delivered: boolean } | undefined>('POST', '/api/remote/command', { token, kind: 'action', action }),
 
 	createAccount: (account: {
 		login: string;

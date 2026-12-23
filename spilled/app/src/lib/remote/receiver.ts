@@ -1,6 +1,9 @@
 import { goto } from '$app/navigation';
+import { actions, type RemoteSession } from '../api/index.ts';
 import { getPref, setPref } from '../prefs.ts';
+import { isTv } from '../design/size.ts';
 import { moveFocus, type Direction } from './spatial.ts';
+import { hideDock, step, tvDock } from './tv.svelte.ts';
 
 /** What a phone or infrared remote can ask for. */
 export type RemoteAction =
@@ -31,9 +34,9 @@ const DIRECTIONS: readonly string[] = ['up', 'down', 'left', 'right'] satisfies 
 
 export function runRemoteAction(action: RemoteAction): void {
 	if (targets.some((target) => target(action))) return;
-	if (DIRECTIONS.includes(action)) moveFocus(action as Direction);
+	if (DIRECTIONS.includes(action)) (isTv() ? step : moveFocus)(action as Direction);
 	else if (action === 'confirm') (document.activeElement as HTMLElement | null)?.click();
-	else if (action === 'back') history.back();
+	else if (action === 'back') tvDock.open ? hideDock() : history.back();
 	else if (action === 'home') void goto('/');
 }
 
@@ -49,6 +52,16 @@ export function listenToRemote(token: string): () => void {
 	});
 	return () => events.close();
 }
+
+/** Lets this account's phones control this screen. Every screen and phone of an account shares one pairing. */
+export async function pairScreen({ fresh = false } = {}): Promise<RemoteSession> {
+	const session = await actions.pairRemote(fresh);
+	rememberToken(session.token);
+	stop?.();
+	stop = listenToRemote(session.token);
+	return session;
+}
+let stop: (() => void) | undefined;
 
 export const pairedToken = () => getPref('spilled-remote');
 export const rememberToken = (token: string | null) => setPref('spilled-remote', token);

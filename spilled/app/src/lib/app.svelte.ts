@@ -21,6 +21,20 @@ class Notices {
 
 export const notices = new Notices();
 
+/** Runs a change and says how it went. */
+export async function attempt(
+	action: () => Promise<unknown>,
+	done: string,
+	explain = (cause: unknown) => (cause as Error).message
+): Promise<void> {
+	try {
+		await action();
+		notices.show(done);
+	} catch (cause) {
+		notices.show(explain(cause));
+	}
+}
+
 /** The tab's vault. On the server every request makes its own. */
 const tabVault = browser
 	? new Vault({

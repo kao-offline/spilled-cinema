@@ -21,6 +21,31 @@ export const fold = (text: string) =>
 export const watched = (p: Pick<Progress, 't' | 'd'> | undefined) =>
 	Boolean(p && p.d > 0 && p.t / p.d > 0.9);
 
+/** "2h 49m" */
+export function runtime(minutes: number | null | undefined): string | undefined {
+	if (!minutes) return undefined;
+	const hours = Math.floor(minutes / 60);
+	return [hours && `${hours}h`, minutes % 60 && `${minutes % 60}m`].filter(Boolean).join(' ');
+}
+
+/** "18.4 GB" */
+export function bytes(size: number): string {
+	const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+	const unit = Math.min(units.length - 1, Math.max(0, Math.floor(Math.log10(size || 1) / 3)));
+	const value = size / 1000 ** unit;
+	return `${unit < 2 || value >= 100 ? Math.round(value) : +value.toFixed(1)} ${units[unit]}`;
+}
+
+const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+/** "18 Feb 2022" from "2022-02-18". The same on the server and in every browser. */
+export function day(date: string | null | undefined): string | undefined {
+	const [, year, month, number] = date?.match(/^(\d{4})-(\d\d)-(\d\d)/) ?? [];
+	return year ? `${Number(number)} ${MONTHS[Number(month) - 1]} ${year}` : undefined;
+}
+
+/** "1 title", "3 titles" */
+export const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
 export const fraction = (p: Pick<Progress, 't' | 'd'> | undefined) =>
 	p && p.d > 0 ? Math.min(1, Math.max(0, p.t / p.d)) : 0;
 

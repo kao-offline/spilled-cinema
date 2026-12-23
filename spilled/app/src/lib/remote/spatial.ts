@@ -35,9 +35,9 @@ export function nearest(from: Box, boxes: readonly Box[], direction: Direction):
 /** Moves focus the way an arrow key on a TV remote should. */
 export function moveFocus(direction: Direction, root: ParentNode = document): boolean {
 	// An open dialog keeps the focus.
-	const scope = document.querySelector('dialog[open], [aria-modal="true"]') ?? root;
+	const scope = document.querySelector('[aria-modal="true"]') ?? root;
 	const all = [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-		(el) => el.tabIndex >= 0 && el.getClientRects().length > 0
+		(el) => el.tabIndex >= 0 && el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible'
 	);
 	const current = document.activeElement as HTMLElement | null;
 	if (!current || !all.includes(current)) {
@@ -53,6 +53,7 @@ export function moveFocus(direction: Direction, root: ParentNode = document): bo
 	const next = others[i];
 	if (!next) return false;
 	next.focus({ preventScroll: true });
-	next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+	// In the middle, so what is above and below shows too.
+	next.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
 	return true;
 }
