@@ -6,3 +6,6 @@ app/test-results
 **/.env*
 **/*.db*
 data
+app/lab/media
+app/speed-report.json
+**/*.local

@@ -2,7 +2,7 @@
 
 The two servers never share files. The new one gets a copy of the old one's data, and the old one stays as it is until you decide otherwise.
 
-**Not ready to switch yet.** The media package (search, streaming, downloads) doesn't exist, so for now the new server can only be tried out: signing in, profiles, saved titles, the network and the phone remote.
+**Know what changes before you switch.** The new server plays your own video files, with TMDB for details, artwork and search. It has none of the Rust server's other sources: a title you have no file for opens, but doesn't play, and there are no new downloads.
 
 Names used below; replace them with yours:
 
@@ -10,6 +10,7 @@ Names used below; replace them with yours:
 |---|---|
 | `old-server`, `old-data` | The Rust server's container and its volume. Its data folder is `state` inside the volume. |
 | `new-server`, `new-data` | The new ones. |
+| `/path/to/films` | The folder of your own videos. The new server only needs to read it. |
 | `proxy-net` | The Docker network the tunnel or reverse proxy is in. |
 
 ## 1. Build
@@ -19,6 +20,8 @@ From the `spilled/` folder of this repository:
 ```sh
 docker build -f core/Dockerfile -t spilled-cinema:1 .
 ```
+
+The `spilled` workflow on GitHub builds the same image for every change and goes through this guide with made-up data (`core/test/image.ts`). It doesn't publish the image.
 
 ## 2. Try it beside the old server
 
@@ -32,16 +35,34 @@ Compare the "found" column with what you know: accounts, profiles, saved titles.
 
 ```sh
 docker run --rm -v old-data:/old:ro -v new-data:/data spilled-cinema:1 spilled-data import /old/state
-docker run -d --name new-server --restart unless-stopped --env-file new.env -v new-data:/data -p 3031:3030 spilled-cinema:1
+docker run -d --name new-server --restart unless-stopped --env-file new.env \
+  -v new-data:/data -v old-data:/old:ro -v /path/to/films:/media:ro \
+  -p 3031:3030 spilled-cinema:1
 ```
 
-`new.env` holds the settings from the README, one `NAME=value` per line, without quotes. For the trial, leave out `SPILLED_HUB` and `SPILLED_TUNNEL`: the trial server would announce itself in the network in the old one's place.
+The three folders:
+
+- `/data` is the new server's own: `state/core.db`, `artwork.json`, `links.json` and the cache.
+- `/old` lets it play what the old server downloaded, from the same place, without copying it. It can't change anything there. Keep `old-data` for as long as you want those videos.
+- `/media` is your own library. The server runs as user 1000, who must be allowed to read the files. Leave this out if you have none.
+
+`new.env` holds the settings, one `NAME=value` per line, without quotes. Keep it out of any repository and readable only by you (`chmod 600 new.env`), because of the keys in it.
+
+| In `new.env` | |
+|---|---|
+| `SPILLED_VAULT_PATH=/old/downloads` | Where the old server's downloads are. |
+| `TMDB_API_KEY` or `TMDB_API_READ_TOKEN` | Details, artwork, search and discovery. Without one, only your own files are found, by their file names. |
+| `FANART_API_KEY` | Optional: better logos and banners. |
+| `SPILLED_MEDIA_CACHE_MB` | Optional: size limit for TMDB answers and pictures, 256 if left out. They are in `/data/state/media-cache.db`, which can be deleted while the server is stopped. |
+
+Other settings are in the READMEs of `core` and `media`. For the trial, leave out `SPILLED_HUB` and `SPILLED_TUNNEL`: the trial server would announce itself in the network in the old one's place.
 
 Open port 3031 and check:
 
 - [ ] Signing in works with an old password.
 - [ ] Your profiles, "continue watching" and saved titles are there.
 - [ ] Settings show the right server name.
+- [ ] A film from your library plays, and so does an old download.
 - [ ] `docker logs new-server` shows no errors.
 
 People have to sign in again on this port, because their browsers only send the cookie to the real address. Passkeys only work on the real address, too.
@@ -65,7 +86,9 @@ Takes about a minute.
    ```sh
    docker stop old-server
    docker run --rm -v old-data:/old:ro -v new-data:/data spilled-cinema:1 spilled-data import /old/state
-   docker run -d --name new-server --restart unless-stopped --network proxy-net --env-file new.env -v new-data:/data -p 3031:3030 spilled-cinema:1
+   docker run -d --name new-server --restart unless-stopped --network proxy-net --env-file new.env \
+     -v new-data:/data -v old-data:/old:ro -v /path/to/films:/media:ro \
+     -p 3031:3030 spilled-cinema:1
    ```
 4. Point the tunnel or proxy at `http://new-server:3030`.
 5. Open the real address in a browser that was signed in. It should still be signed in. Then try a passkey and a phone.
