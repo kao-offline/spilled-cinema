@@ -4,6 +4,7 @@ import { titleFromItem } from '#lib/api/format.ts';
 import { settle } from '#lib/api/load.ts';
 import { vault } from '#lib/app.svelte.ts';
 import { artwork } from '#lib/images.ts';
+import { samePage } from '#lib/vault/ops.ts';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params }) => {
@@ -19,5 +20,5 @@ export const load: PageLoad = async ({ fetch, params }) => {
 	}
 	await settle([title]);
 	const saved = browser ? vault().find(ref) : undefined;
-	return { ref, title, saved: saved && titleFromItem(saved) };
+	return { ref, title, saved: saved && samePage(saved, ref) ? titleFromItem(saved, vault().canWatch(ref)) : undefined };
 };

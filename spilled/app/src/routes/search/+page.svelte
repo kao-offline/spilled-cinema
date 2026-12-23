@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { onMount } from 'svelte';
-	import { fold, placesToWatch } from '#lib/api/format.ts';
+	import { canPlay, fold, placesToWatch } from '#lib/api/format.ts';
 	import { getPref, setPref } from '#lib/prefs.ts';
-	import { hitCard, itemAbout, itemStill, tmdbCard, tmdbStill } from '#lib/ui/cards.ts';
+	import { Here } from '#lib/here.svelte.ts';
+	import { hitCard, itemAbout, itemStill, suggestionCard, suggestionStill } from '#lib/ui/cards.ts';
 	import Field from '#lib/ui/Field.svelte';
 	import ListItem from '#lib/ui/ListItem.svelte';
 	import NoSources from '#lib/ui/NoSources.svelte';
@@ -12,15 +13,18 @@
 	import Panel from '#lib/ui/Panel.svelte';
 	import Problem from '#lib/ui/Problem.svelte';
 	import Row from '#lib/ui/Row.svelte';
+	import { suggestions } from '#lib/watchable.ts';
 
 	let { data } = $props();
 	/** What is being typed. The vault answers from it at once, the sources follow. */
 	let typed = $derived(data.q);
 	const saved = $derived(
-		typed.trim() ? data.vault.list.filter((i) => fold(i.title).includes(fold(typed))).slice(0, 6) : []
+		typed.trim() ? data.vault.playable.filter((i) => fold(i.title).includes(fold(typed))).slice(0, 6) : []
 	);
-	const hits = $derived(data.results?.data);
-	const rails = $derived(data.discover.data?.rails ?? []);
+	const found = $derived(data.results?.data);
+	const hits = $derived(found?.filter((hit) => canPlay(hit) && data.vault.canWatch(hit) !== false));
+	const here = new Here();
+	const rails = $derived(suggestions(here.list, data.discover.data) ?? []);
 
 	let timer: ReturnType<typeof setTimeout>;
 	const address = (q: string) => (q ? `/search?q=${encodeURIComponent(q)}` : '/search');
@@ -89,11 +93,20 @@
 		{#if !data.providers?.data || placesToWatch(data.providers.data).length}
 			<Problem query={data.results} title="The search didn't work" />
 			{#if hits?.length === 0}
-				<PageState
-					title={`Nothing matches “${data.q}”`}
-					text="Try the original name, or fewer words."
-					state="empty"
-				/>
+				{#if found?.length}
+					<PageState
+						title={`“${data.q}” isn't on this server`}
+						text="Only films and series that can be played here show up."
+						state="empty"
+						action={{ label: 'See what is here', icon: 'compass', href: '/explore' }}
+					/>
+				{:else}
+					<PageState
+						title={`Nothing matches “${data.q}”`}
+						text="Try the original name, or fewer words."
+						state="empty"
+					/>
+				{/if}
 			{:else if hits || !data.results.error}
 				<Row title="Results" all cards={hits?.map((hit) => hitCard(hit, data.providers?.data))} eager={6} />
 			{/if}
@@ -108,7 +121,7 @@
 			<Row
 				title={rail.title}
 				kind={n ? 'poster' : 'still'}
-				cards={rail.items.map(n ? tmdbCard : tmdbStill)}
+				cards={rail.items.map(n ? suggestionCard : suggestionStill)}
 			/>
 		{/each}
 	{/if}

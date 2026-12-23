@@ -14,10 +14,11 @@
 	{#if going.length}<Row title="Continue watching" kind="still" cards={going} eager={4} />{/if}
 	<Shelf
 		title="All titles"
-		items={vault.loaded || vault.list.length ? vault.list : undefined}
+		items={vault.settled || vault.playable.length ? vault.playable : undefined}
+		missing={vault.missing}
 		empty={{
 			title: 'Your vault is empty',
-			text: 'Films and series you open are kept here, with the place where you stopped.'
+			text: 'Press the plus on a film or series to keep it here.'
 		}}
 	/>
 </Page>

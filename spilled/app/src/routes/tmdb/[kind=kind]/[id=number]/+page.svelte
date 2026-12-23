@@ -36,10 +36,10 @@
 		<NoSources providers={data.providers} />
 		{#if found && !found.matches.length && (!data.providers?.data || placesToWatch(data.providers.data).length)}
 			<PageState
-				title="No source has this right now"
-				text="None of this server's sources has this title right now."
-				state="no-source"
-				action={{ label: 'Explore', icon: 'compass', href: '/explore' }}
+				title="Not on this server"
+				text="There is nothing to play for this title here right now."
+				state="not-playable"
+				action={{ label: 'See what is here', icon: 'compass', href: '/explore' }}
 			/>
 		{/if}
 	</Page>

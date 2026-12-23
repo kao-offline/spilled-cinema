@@ -7,6 +7,7 @@
 	import Field from '#lib/ui/Field.svelte';
 	import Form from '#lib/ui/Form.svelte';
 	import Page from '#lib/ui/Page.svelte';
+	import Wall from '#lib/ui/Wall.svelte';
 
 	let { data } = $props();
 	let passkeys = $state(false);
@@ -32,6 +33,7 @@
 </script>
 
 <Page title="Welcome back" tab="Sign in" note="Sign in to sync your library and progress." kind="side">
+	{#snippet behind()}<Wall pictures={data.wall.data ?? []} />{/snippet}
 	<Form bind:this={form} submit="Sign in" onsubmit={submit} {explain}>
 		<Field
 			label="Username"

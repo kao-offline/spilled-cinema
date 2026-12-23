@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { titleFromItem, itemHref, tmdbHref, watched, watchHref } from '#lib/api/format.ts';
+	import { titleFromItem, itemHref, watched, watchHref } from '#lib/api/format.ts';
 	import type { LibraryItem } from '#lib/api/index.ts';
-	import { notices } from '#lib/app.svelte.ts';
+	import { favor, notices } from '#lib/app.svelte.ts';
 	import { download } from '#lib/downloads.svelte.ts';
+	import { Here } from '#lib/here.svelte.ts';
 	import Actions, { type Action } from '#lib/ui/Actions.svelte';
 	import Button from '#lib/ui/Button.svelte';
-	import { feedCard, itemAbout, itemCard, itemStill, progressCard, tmdbCard } from '#lib/ui/cards.ts';
+	import { feedCard, itemAbout, itemCard, itemStill, progressCard, suggestionCard } from '#lib/ui/cards.ts';
 	import Hero from '#lib/ui/Hero.svelte';
 	import { later } from '#lib/ui/later.svelte.ts';
 	import { addToMenu } from '#lib/ui/menu.svelte.ts';
@@ -15,18 +16,28 @@
 	import Problem from '#lib/ui/Problem.svelte';
 	import Row from '#lib/ui/Row.svelte';
 	import { nextUp, topTitle } from '#lib/vault/vault.svelte.ts';
+	import { suggestions } from '#lib/watchable.ts';
 
 	let { data } = $props();
 	const vault = $derived(data.vault);
 	const rest = later();
 
-	/** The newest saved title with a picture, or something popular for a new visitor. */
-	const saved = $derived(topTitle(vault.list));
-	const popular = $derived(
-		saved ? undefined : data.discover.data?.rails.flatMap((rail) => rail.items).find((item) => item.backdrop)
+	const here = new Here();
+	const rails = $derived(suggestions(here.list, data.discover.data) ?? []);
+	const feeds = $derived(
+		data.feeds.data
+			?.map((feed) => ({ ...feed, items: feed.items.filter((item) => vault.canWatch(item) !== false) }))
+			.filter((feed) => feed.items.length)
+	);
+
+	/** The newest saved title with a picture, or something to start with for a new visitor. */
+	const saved = $derived(topTitle(vault.playable));
+	const fresh = $derived(
+		saved || !vault.known ? undefined : rails.flatMap((rail) => rail.items).find((item) => item.backdrop)
 	);
 	const play = $derived.by(() => {
-		if (popular) return { label: 'Details', href: tmdbHref(popular) };
+		if (fresh?.play) return { label: 'Play', href: fresh.play, icon: 'play' as const };
+		if (fresh) return { label: 'Details', href: fresh.href };
 		const title = saved && titleFromItem(saved);
 		const next = title && nextUp(title, (code) => vault.progressFor(saved, code));
 		if (!next) return saved && { label: 'Details', href: itemHref(saved) };
@@ -36,7 +47,7 @@
 		icon: 'heart',
 		label: item.favorite ? 'Remove from favorites' : 'Add to favorites',
 		pressed: item.favorite ?? false,
-		onclick: () => vault.toggleFavorite(item)
+		onclick: () => favor(item)
 	});
 	const heroActions = $derived.by((): Action[] => {
 		if (!saved) return [];
@@ -53,8 +64,8 @@
 		Object.values(vault.progress).some((p) => p.provider === item.provider && p.slug === item.slug && !watched(p));
 	/** One row of the newest, and what else is waiting to be watched. */
 	const FIRST = 8;
-	const recent = $derived(vault.list.slice(0, FIRST));
-	const waiting = $derived(vault.list.slice(FIRST).filter((item) => !started(item)).slice(0, 24));
+	const recent = $derived(vault.playable.slice(0, FIRST));
+	const waiting = $derived(vault.playable.slice(FIRST).filter((item) => !started(item)).slice(0, 24));
 
 	let refreshing = $state(false);
 	async function refresh() {
@@ -74,7 +85,7 @@
 	{#if heroActions.length}<Actions actions={heroActions} />{/if}
 {/snippet}
 
-<Page title="Spilled Cinema" tab="" kind="home" art={saved?.backdrop ?? popular?.backdrop}>
+<Page title="Spilled Cinema" tab="" kind="home" art={saved?.backdrop ?? fresh?.backdrop}>
 	{#snippet hero()}
 		<h1 class="unseen">Spilled Cinema</h1>
 		{#if saved}
@@ -84,10 +95,10 @@
 		{:else}
 			<Hero
 				kind="home"
-				title={popular?.title ?? ''}
-				rating={popular?.rating}
-				meta={popular ? [popular.year, popular.kind === 'movie' ? 'Film' : 'Series'] : []}
-				text={popular?.overview}
+				title={fresh?.title ?? ''}
+				rating={fresh?.rating}
+				meta={fresh ? [fresh.year, fresh.kind === 'movie' ? 'Film' : 'Series'] : []}
+				text={fresh?.overview}
 			>
 				{@render buttons()}
 			</Hero>
@@ -136,13 +147,14 @@
 
 		<NoSources providers={data.providers} />
 		<Problem query={data.feeds} title="New titles didn't load" />
-		{#each data.feeds.data ?? [] as feed (feed.id)}
+		{#each feeds ?? [] as feed (feed.id)}
 			<Row title={feed.title} kind={feed.wide ? 'still' : 'poster'} cards={feed.items.map(feedCard)} />
 		{:else}
 			{#if data.feeds.data === undefined && !data.feeds.error}<Row title="New" cards={undefined} />{/if}
 		{/each}
-		{#each data.discover.data?.rails ?? [] as rail (rail.id)}
-			<Row title={rail.title} cards={rail.items.map(tmdbCard)} />
+		<!-- The newest are in the rows above. -->
+		{#each rails.filter((rail) => rail.id !== 'recent' || !feeds?.length) as rail (rail.id)}
+			<Row title={rail.title} cards={rail.items.map(suggestionCard)} />
 		{/each}
 	{/if}
 </Page>

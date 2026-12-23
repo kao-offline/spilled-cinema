@@ -4,6 +4,9 @@
 	import Field from '#lib/ui/Field.svelte';
 	import Form from '#lib/ui/Form.svelte';
 	import Page from '#lib/ui/Page.svelte';
+	import Wall from '#lib/ui/Wall.svelte';
+
+	let { data } = $props();
 
 	async function submit(form: FormData) {
 		const text = (name: string) => String(form.get(name) ?? '');
@@ -14,6 +17,7 @@
 </script>
 
 <Page title="Set up this server" tab="Set up" note="The first account owns the server." kind="side">
+	{#snippet behind()}<Wall pictures={data.wall.data ?? []} />{/snippet}
 	<Form submit="Create account" onsubmit={submit}>
 		<Field label="Your name" icon="user" name="name" autocomplete="name" />
 		<Field

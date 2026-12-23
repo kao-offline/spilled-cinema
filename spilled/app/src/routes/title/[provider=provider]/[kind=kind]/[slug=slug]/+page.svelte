@@ -1,15 +1,16 @@
 <script lang="ts">
-	import { afterNavigate } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { onMount, untrack } from 'svelte';
-	import { canPlay, count, day, runtime, titleHref, tmdbHref, watched, watchHref } from '#lib/api/format.ts';
-	import { reads, type Episode } from '#lib/api/index.ts';
-	import { notices } from '#lib/app.svelte.ts';
+	import { canPlay, count, day, runtime, titleHref, watched, watchHref, itemHref } from '#lib/api/format.ts';
+	import { reads, type Episode, type LibraryItem } from '#lib/api/index.ts';
+	import { favor, keep } from '#lib/app.svelte.ts';
 	import { download } from '#lib/downloads.svelte.ts';
+	import { Here } from '#lib/here.svelte.ts';
 	import { subtitleChoices } from '#lib/player/subtitles.ts';
 	import { getPref, setPref } from '#lib/prefs.ts';
 	import Actions, { type Action } from '#lib/ui/Actions.svelte';
 	import Button from '#lib/ui/Button.svelte';
-	import { left, tmdbCard } from '#lib/ui/cards.ts';
+	import { left, suggestionCard } from '#lib/ui/cards.ts';
 	import Choice from '#lib/ui/Choice.svelte';
 	import Hero from '#lib/ui/Hero.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
@@ -26,8 +27,10 @@
 	import Row from '#lib/ui/Row.svelte';
 	import Section from '#lib/ui/Section.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
+	import Swap from '#lib/ui/Swap.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
 	import { nextUp } from '#lib/vault/vault.svelte.ts';
+	import { suggestions } from '#lib/watchable.ts';
 
 	let { data } = $props();
 	const vault = $derived(data.vault);
@@ -56,6 +59,13 @@
 			(data.title.error?.status === 404 ||
 				data.providers?.data?.some((p) => p.id === data.ref.provider) === false)
 	);
+	/** Nothing on this server plays it. */
+	const missing = $derived(Boolean(title) && (gone || !canPlay(title)));
+	/** It is here after all, from another source. */
+	const elsewhere = $derived(missing ? vault.elsewhere(id) : undefined);
+	$effect(() => {
+		if (elsewhere) void goto(itemHref(elsewhere as LibraryItem), { replace: true });
+	});
 
 	let live = $state(false);
 	onMount(() => void (live = true));
@@ -117,10 +127,17 @@
 			icon: 'heart',
 			label: 'Favorite',
 			pressed: saved?.favorite ?? false,
-			onclick: () => vault.toggleFavorite(title)
+			onclick: () => favor(title)
 		};
-		if (gone || !canPlay(title)) return [heart];
+		const inVault: Action = {
+			icon: saved ? 'check' : 'plus',
+			label: saved ? 'Remove from vault' : 'Add to vault',
+			onclick: () => keep(title, saved)
+		};
+		// What can't be played isn't worth keeping, but may be kept already.
+		if (missing) return saved ? [inVault, heart] : [];
 		return [
+			inVault,
 			heart,
 			film
 				? { icon: 'download', label: 'Download', onclick: () => void download(data.ref, 'movie', title.title) }
@@ -130,9 +147,6 @@
 	addToMenu((): MenuItem[] => {
 		if (!title) return [];
 		return [
-			saved
-				? { icon: 'trash-2', label: 'Remove from vault', onselect: () => vault.remove(id) }
-				: { icon: 'plus', label: 'Add to vault', onselect: () => vault.add(title) },
 			...(title.kind === 'series'
 				? [{ icon: 'eye' as const, label: 'Watched episodes', onselect: () => (sheet = 'watched') }]
 				: []),
@@ -142,32 +156,19 @@
 		];
 	});
 
+	const here = new Here();
 	const discover = $derived(live && rest.now ? reads().discover() : undefined);
 	const similar = $derived.by(() => {
 		if (!title) return [];
-		const all = discover?.data?.rails.flatMap((rail) => rail.items) ?? [];
-		const others = all.filter((item) => item.kind === title.kind && item.tmdbId !== meta?.tmdbId);
-		return [...new Map(others.map((item) => [item.tmdbId, item])).values()].slice(0, 12);
+		const all = suggestions(here.list, discover?.data, title.kind)?.flatMap((rail) => rail.items) ?? [];
+		const others = all.filter((item) => item.href !== titleHref(data.ref) && (!item.tmdbId || item.tmdbId !== meta?.tmdbId));
+		return [...new Map(others.map((item) => [item.tmdbId ?? item.href, item])).values()].slice(0, 12);
 	});
 
-	// Opening a title from a feed, search or suggestion saves the whole show. Playing is
-	// always a separate choice. Going back or following a shared link saves nothing.
-	let opened = $state(false);
-	afterNavigate(({ type, from }) => {
-		const route = from?.route.id ?? '';
-		opened = route.startsWith('/tmdb') || (type === 'link' && !/^\/(watch|title)/.test(route));
-	});
+	// Looking at a title saves nothing. What is saved picks up new episodes and pictures.
 	$effect(() => {
 		const fresh = data.title.data;
-		if (!fresh || !vault.loaded) return;
-		untrack(() => {
-			if (saved) vault.enrich(fresh);
-			else if (opened) {
-				vault.add(fresh);
-				notices.show(`${fresh.title} added to your vault`);
-			}
-			opened = false;
-		});
+		if (fresh && vault.loaded) untrack(() => saved && vault.enrich(fresh));
 	});
 </script>
 
@@ -201,7 +202,7 @@
 					: []}
 				text={title ? (title.description ?? meta?.overview ?? '') : ''}
 			>
-				{#if !gone && next && playHref}
+				{#if !missing && next && playHref}
 					<Button kind="primary" size="main" href={playHref} data-first>
 						{[next.resume ? 'Resume' : 'Play', next.label].filter(Boolean).join(' ')}
 					</Button>
@@ -210,20 +211,12 @@
 			</Hero>
 		{/snippet}
 
-		{#if title && gone}
+		{#if missing}
 			<PageState
-				title="No source has this right now"
-				text="None of this server's sources has this title right now."
-				state="no-source"
-				action={meta?.tmdbId
-					? { label: 'Look for it again', icon: 'refresh-cw', href: tmdbHref({ kind: data.ref.kind, tmdbId: meta.tmdbId }) }
-					: undefined}
-			/>
-		{:else if title && !canPlay(title)}
-			<PageState
-				title="Nothing to play here"
-				text="There is nothing to play for this title on this server."
+				title="Not on this server"
+				text="There is nothing to play for this title here right now."
 				state="not-playable"
+				action={{ label: 'See what is here', icon: 'compass', href: '/explore' }}
 			/>
 		{/if}
 
@@ -240,7 +233,7 @@
 						onselect={(number) => (picked = { slug: data.ref.slug, season: Number(number) })}
 					/>
 				{/if}
-				<List waiting={!title}>
+				<Swap of={season}><List waiting={!title}>
 					{#each episodes as episode (episode.code)}
 						{const progress = $derived(vault.progressFor(id, episode.code))}
 						{const playable = $derived(!gone && canPlay(episode))}
@@ -259,7 +252,7 @@
 							{/snippet}
 						</MediaItem>
 					{/each}
-				</List>
+				</List></Swap>
 			</Section>
 		{:else if film}
 			<Panel title="Playback">
@@ -307,7 +300,7 @@
 			{#if meta && (meta.cast.length || meta.directors.length)}
 				<Section title="About"><People {meta} /></Section>
 			{/if}
-			{#if similar.length}<Row title="You might also like" cards={similar.map(tmdbCard)} />{/if}
+			{#if similar.length}<Row title="You might also like" cards={similar.map(suggestionCard)} />{/if}
 		{/if}
 	</Page>
 {/if}
