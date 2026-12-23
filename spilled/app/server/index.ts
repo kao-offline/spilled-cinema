@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { pathToFileURL } from 'node:url';
 import { getBackend, isBackendPath, setBackend, type Backend } from './backend.ts';
 import { compress } from './compress.ts';
-import { connectMedia, loadMedia, type Service } from './media.ts';
+import { connectMedia, loadMedia, type Core, type Service } from './media.ts';
 
 /**
  * The one process that serves pages and the API. Set `SPILLED_FIXTURES=1` for made-up
@@ -22,7 +22,7 @@ process.env.PROTOCOL_HEADER ??= 'x-forwarded-proto';
 type CoreModule = {
 	loadEnvFiles(): void;
 	optionsFromEnv(): object;
-	createCore(options: object): Promise<Service & { listening(address: AddressInfo): void }>;
+	createCore(options: object): Promise<Core & { listening(address: AddressInfo): void }>;
 	createPipeline(parts: { core: Service; services: Service[] }): Backend['handle'];
 	clientIpReader(trusted: string[]): (peer: string, headers: Headers) => string;
 	trustedProxies(): string[];

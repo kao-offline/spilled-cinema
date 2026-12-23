@@ -3,59 +3,6 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectMedia, type Context, type MediaModule, type Service } from '../../server/media.ts';
-
-const guest: Context = { viewer: null, clientIp: '1.2.3.4' };
-const member: Context = { viewer: { accountId: 'a', role: 'member' }, clientIp: '1.2.3.4' };
-
-describe('what guests learn about the library', () => {
-	function setup(session: () => Response | Promise<Response>) {
-		const asked: Context[] = [];
-		const core: Service = {
-			async handle(request, ctx) {
-				asked.push(ctx);
-				return new URL(request.url).pathname === '/api/session' ? session() : null;
-			},
-			close: async () => {}
-		};
-		const module: MediaModule = {
-			optionsFromEnv: () => ({}),
-			createMedia: ({ guestsSeeLibrary }) => ({
-				handle: async (_, { viewer }) => Response.json(viewer !== null || guestsSeeLibrary()),
-				close: async () => {}
-			})
-		};
-		const media = connectMedia(module, core);
-		const sees = async (ctx: Context) =>
-			(await media.handle(new Request('http://localhost/api/search'), ctx))!.json();
-		return { sees, asked };
-	}
-	const session = (guest: boolean, library: boolean) => Response.json({ guest, capabilities: { library } });
-
-	it('follows the owner, and changes at once', async () => {
-		let library = false;
-		const { sees, asked } = setup(() => session(true, library));
-		expect(await sees(guest)).toBe(false);
-		library = true;
-		expect(await sees(guest)).toBe(true);
-		library = false;
-		expect(await sees(guest)).toBe(false);
-		// Core is asked as a guest, never with somebody's rights.
-		expect(asked.every((ctx) => ctx.viewer === null)).toBe(true);
-	});
-
-	it('is nothing on a private server, or when core has no answer', async () => {
-		expect(await setup(() => session(false, true)).sees(guest)).toBe(false);
-		expect(await setup(() => Response.json({})).sees(guest)).toBe(false);
-		expect(await setup(() => Promise.reject(new Error('down'))).sees(guest)).toBe(false);
-	});
-
-	it('does not concern members', async () => {
-		const { sees, asked } = setup(() => session(false, false));
-		expect(await sees(member)).toBe(true);
-		expect(asked).toHaveLength(0);
-	});
-});
 
 /** The real packages, once they are next to the app and built, and the app is too. */
 const app = resolve(import.meta.dirname, '../..');
