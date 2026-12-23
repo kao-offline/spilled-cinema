@@ -101,7 +101,7 @@ async function openTitle(page: Page, touch: boolean, prefetch: boolean) {
 	const link = page.locator('main section a[href^="/title/"]').nth(2);
 	await link.scrollIntoViewIfNeeded();
 	const href = (await link.getAttribute('href'))!;
-	const name = (await link.locator('span').first().textContent())!.trim();
+	const name = (await link.locator('.caption span').first().textContent())!.trim();
 	if (prefetch) {
 		const loaded = page.waitForResponse((r) => r.url().includes(`/api/titles/${href.slice(7)}`));
 		if (touch) await link.dispatchEvent('touchstart');
@@ -140,7 +140,7 @@ async function openTitle(page: Page, touch: boolean, prefetch: boolean) {
 async function playEpisode(page: Page, episode: number): Promise<number> {
 	await page.goto(APP + SHOW, { waitUntil: 'load' });
 	await ready(page);
-	const link = page.locator(`main ol a[href$="e0${episode}"]`);
+	const link = page.locator(`main ul a[href$="e0${episode}"]`);
 	await link.scrollIntoViewIfNeeded();
 	await page.evaluate(() => {
 		const w = window as unknown as { pressed: number };
@@ -162,18 +162,22 @@ async function tapAround(page: Page): Promise<number> {
 	await page.goto(APP + SHOW, { waitUntil: 'load' });
 	await ready(page);
 	await page.waitForTimeout(500);
-	for (const name of ['Favorite', 'Watched', 'Favorite']) {
+	for (const name of ['Favorite', 'Season 2', 'Season 1', 'Favorite', 'More', 'Close']) {
 		await page.getByRole('button', { name }).first().click();
-		await page.waitForTimeout(150);
+		await page.waitForTimeout(300);
 	}
-	await page.getByRole('link', { name: 'Search' }).click();
+	const { taps } = await seen(page);
+	await page.goto(APP, { waitUntil: 'load' });
+	await ready(page);
+	await page.waitForTimeout(500);
+	await page.getByRole('link', { name: 'Search' }).first().click();
 	await page.waitForURL(/search/);
 	await page.locator('input[type=search], input[name=q]').first().pressSequentially('harbour', { delay: 60 });
 	await page.waitForTimeout(800);
-	await page.getByRole('link', { name: 'Explore' }).click();
+	await page.getByRole('link', { name: 'Explore' }).first().click();
 	await page.waitForURL(/explore/);
 	await page.waitForTimeout(500);
-	return Math.max(0, ...(await seen(page)).taps);
+	return Math.max(0, ...taps, ...(await seen(page)).taps);
 }
 
 async function measure(size: keyof typeof SIZES, app: { origin: string }, chrome: string[]) {
