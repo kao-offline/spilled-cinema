@@ -4,13 +4,14 @@
 	import { onMount } from 'svelte';
 	import { markHydrated } from '#lib/api/load.ts';
 	import { tabCache } from '#lib/api/index.ts';
-	import { placesToWatch } from '#lib/api/format.ts';
 	import { notices, openVault } from '#lib/app.svelte.ts';
 	import { gate } from '#lib/auth/gate.ts';
 	import { prefetchOnIntent } from '#lib/prefetch.ts';
+	import { navigation } from '#lib/ui/navigation.ts';
 
 	let { data, children } = $props();
 	const session = $derived(data.session.data);
+	const places = $derived(navigation(session, data.providers?.data));
 	const watching = $derived(/^\/(watch|file|device)\//.test(page.url.pathname));
 	const bare = $derived(watching || page.url.pathname.startsWith('/lab/'));
 
@@ -71,21 +72,9 @@
 {#if !bare}
 	<header>
 		<nav aria-label="Main">
-			<a href="/">Home</a>
-			{#each placesToWatch(data.providers?.data) as provider (provider.id)}
-				<a href={`/source/${provider.id}`}>{provider.label}</a>
+			{#each [...places.main, ...places.more] as { href, label } (href)}
+				<a {href}>{label}</a>
 			{/each}
-			<a href="/explore">Explore</a>
-			<a href="/library">Vault</a>
-			<a href="/favorites">Favorites</a>
-			<a href="/downloads">Downloads</a>
-			<a href="/search">Search</a>
-			<a href="/settings">Settings</a>
-			{#if session?.account}
-				<a href="/profiles">Profiles</a>
-			{:else if session}
-				<a href="/login">Sign in</a>
-			{/if}
 		</nav>
 	</header>
 {/if}
