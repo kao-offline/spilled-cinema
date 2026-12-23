@@ -1,4 +1,6 @@
 import type { Attachment } from 'svelte/attachments';
+import { COLORS, LOOK, type Shade } from '../design/theme.ts';
+import { gradient } from '../design/css.ts';
 import { CELLS, GRID, levelsOf, pictureAt } from './brightness.ts';
 import { isStill } from './spring.ts';
 
@@ -15,13 +17,11 @@ export interface Backdrop {
 	grid?: Float32Array;
 }
 
-/** How dark the picture gets, from 0 to 1, at each height from its top (0) to its bottom (1). */
-export type Shade = readonly (readonly [at: number, dark: number])[];
+export type { Shade };
 /** The shader has room for this many. */
-export const MAX_STOPS = 4;
+export const MAX_STOPS = 6;
 
-export const shadeStyle = (shade: Shade) =>
-	`linear-gradient(${shade.map(([at, dark]) => `rgb(7 8 12 / ${dark}) ${at * 100}%`).join(', ')})`;
+export const shadeStyle = (shade: Shade) => gradient(shade, COLORS.page);
 
 function darkAt(shade: Shade | undefined, height: number): number {
 	let [before, dark] = shade?.[0] ?? [0, 0];
@@ -204,20 +204,44 @@ function brightnessUnder(box: DOMRect, placed: Placed[]): number {
 	return levels[Math.floor(levels.length * 0.9)] ?? PAGE;
 }
 
-const lookers = new Map<HTMLElement, (level: number) => void>();
+type Look = {
+	tell: (level: number, words: boolean) => void;
+	/** The page scrolls by under it, so its words do too. */
+	floats: boolean;
+	words: boolean;
+	/** Until when it stays as it is once there are no words any more. */
+	until: number;
+};
+const lookers = new Map<HTMLElement, Look>();
 let timer: ReturnType<typeof setInterval> | undefined;
+let scrolledAt = 0;
 
-/** Tells a piece of glass how bright it is under it, now and whenever that changes. */
-export function watchBrightness(element: HTMLElement, tell: (level: number) => void): () => void {
-	lookers.set(element, tell);
+/**
+ * Tells a piece of glass how bright it is under it, now and whenever that changes, and for
+ * one that floats over the page also whether words of the page are under it.
+ */
+export function watchBrightness(element: HTMLElement, tell: Look['tell'], floats = false): () => void {
+	lookers.set(element, { tell, floats, words: false, until: 0 });
 	look([element]);
-	timer ??= setInterval(() => look(lookers.keys()), 120);
+	if (!timer) {
+		timer = setInterval(() => look(lookers.keys()), 120);
+		addEventListener('scroll', scrolled, { passive: true });
+	}
 	return () => {
 		lookers.delete(element);
 		if (lookers.size) return;
 		clearInterval(timer);
+		removeEventListener('scroll', scrolled);
 		timer = undefined;
 	};
+}
+
+/** Words come quickly when someone flings the page, so don't wait for the next look. */
+function scrolled() {
+	const now = performance.now();
+	if (now - scrolledAt < 48) return;
+	scrolledAt = now;
+	look([...lookers].filter(([, { floats }]) => floats).map(([element]) => element));
 }
 
 const onScreen = (box: DOMRect) =>
@@ -234,11 +258,53 @@ export function placedBackdrops(): Placed[] {
 	return placed;
 }
 
+const hasWords = (element: Element) => {
+	if (element instanceof HTMLInputElement) return true;
+	for (let node = element.firstChild; node; node = node.nextSibling) {
+		if (node.nodeType === Node.TEXT_NODE && node.nodeValue!.trim()) return true;
+	}
+	return false;
+};
+
+/** Smaller than a line of text and than a short word, so none gets through. */
+const [ACROSS, DOWN] = [26, 13];
+/** How far around it words count already, as they are on their way. */
+const NEAR = 40;
+
+/** Whether words of the page are under a piece of glass, or about to be. */
+export function wordsUnder(glass: HTMLElement, box: DOMRect): boolean {
+	const top = Math.max(1, box.top - NEAR);
+	const bottom = Math.min(innerHeight - 1, box.bottom + NEAR);
+	const columns = Math.ceil(box.width / ACROSS);
+	const rows = Math.ceil((bottom - top) / DOWN);
+	for (let row = 0; row <= rows; row++) {
+		for (let column = 0; column <= columns; column++) {
+			const x = box.left + (column / columns) * box.width;
+			for (const element of document.elementsFromPoint(x, top + (row / rows) * (bottom - top))) {
+				if (glass.contains(element)) continue;
+				// Nothing shows through a picture.
+				if (isMedia(element)) break;
+				if (hasWords(element)) return true;
+			}
+		}
+	}
+	return false;
+}
+
 function look(elements: Iterable<HTMLElement>) {
 	if (document.hidden) return;
 	const placed = placedBackdrops();
+	const now = performance.now();
 	for (const element of elements) {
 		const box = element.getBoundingClientRect();
-		if (onScreen(box)) lookers.get(element)?.(brightnessUnder(box, placed));
+		const looker = lookers.get(element);
+		if (!looker || !onScreen(box)) continue;
+		if (looker.floats) {
+			if (wordsUnder(element, box)) {
+				looker.words = true;
+				looker.until = now + LOOK.overTextStays;
+			} else if (now > looker.until) looker.words = false;
+		}
+		looker.tell(brightnessUnder(box, placed), looker.words);
 	}
 }

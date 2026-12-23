@@ -11,8 +11,9 @@
 	import { tick } from 'svelte';
 	import Droplet from '#lib/glass/Droplet.svelte';
 	import Glass from '#lib/glass/Glass.svelte';
-	import { LOOK } from '#lib/glass/material.ts';
-	import { FEEL, Spring, animate, reducedMotion } from '#lib/glass/spring.ts';
+	import { LOOK } from '#lib/design/theme.ts';
+	import { SPRINGS } from '#lib/design/theme.ts';
+	import { Spring, animate, reducedMotion } from '#lib/glass/spring.ts';
 	import Icon from './Icon.svelte';
 	import { titles, type Title } from './media.ts';
 
@@ -48,10 +49,10 @@
 
 	/** Where the droplet is, counted in tabs, so that condensing doesn't disturb it. */
 	const at = new Spring(0, [300, 23]);
-	const condensed = new Spring(0, FEEL.smooth);
+	const condensed = new Spring(0, SPRINGS.calm);
 	/** Sideways leads and height follows, which makes the growth look poured. */
-	const openAcross = new Spring(0, FEEL.grow);
-	const openDown = new Spring(0, FEEL.grow);
+	const openAcross = new Spring(0, SPRINGS.open);
+	const openDown = new Spring(0, SPRINGS.open);
 	/** While a finger drags the droplet it tells where to. */
 	let dragged: number | undefined;
 	let widths: number[] = [];

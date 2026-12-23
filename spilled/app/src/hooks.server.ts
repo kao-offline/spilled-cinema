@@ -1,5 +1,6 @@
 import { dev } from '$app/env';
 import type { Handle } from '@sveltejs/kit/hooks';
+import { wantsTv } from '#lib/design/size.ts';
 import { getBackend, isBackendPath, setBackend } from '../server/backend.ts';
 import { compress } from '../server/compress.ts';
 
@@ -22,7 +23,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 			Response.json({ error: 'Not found.' }, { status: 404 });
 		return event.isSubRequest ? answer : compress(request, answer);
 	}
-	const response = await resolve(event);
+	const tv = wantsTv(request.headers.get('cookie') ?? '', request.headers.get('user-agent') ?? '');
+	const response = await resolve(event, {
+		transformPageChunk: ({ html }) => html.replace('data-size=""', tv ? 'data-size="tv"' : ''),
+		// The font is part of the first paint. Its Czech letters load when a page has some.
+		preload: ({ type, path }) =>
+			type === 'js' || type === 'css' || (type === 'font' && !path.includes('latin-ext'))
+	});
 	if (response.headers.get('content-type')?.startsWith('text/html')) {
 		// Pages are personal and name the current scripts: always check for a newer one.
 		response.headers.set('cache-control', 'private, no-cache');

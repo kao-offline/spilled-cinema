@@ -53,6 +53,6 @@
 	}
 	rect,
 	circle {
-		fill: #fff;
+		fill: var(--text);
 	}
 </style>

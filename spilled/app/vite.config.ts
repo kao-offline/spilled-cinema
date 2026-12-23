@@ -1,14 +1,32 @@
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
+import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
+const THEME = new URL('./src/lib/design/theme.ts', import.meta.url);
+/** Puts the values of `theme.ts` into `theme.css`, again after each change while developing. */
+const theme = (): Plugin => ({
+	name: 'spilled-theme',
+	enforce: 'pre',
+	async transform(code, id) {
+		if (!id.split('?')[0]!.endsWith('/lib/design/theme.css')) return;
+		this.addWatchFile(THEME.pathname.replace(/^\/(\w:)/, '$1'));
+		const [values, { themeCss }] = await Promise.all([
+			import(`${THEME.href}?at=${Date.now()}`),
+			import('./src/lib/design/css.ts')
+		]);
+		return { code: code.replace('@theme;', themeCss(values)), map: null };
+	}
+});
+
 const CORE =
-	/[\\/]src[\\/]lib[\\/](api|auth|ui|vault|\w+\.ts|\w+\.svelte\.ts)|[\\/]node_modules[\\/](svelte|@sveltejs)[\\/]/;
+	/[\\/]src[\\/]lib[\\/](api|auth|design|glass|remote|ui|vault|\w+\.ts|\w+\.svelte\.ts)|[\\/]node_modules[\\/](svelte|@sveltejs)[\\/]/;
 
 export default defineConfig(({ command }) => ({
 	// The glass lab is for development. `SPILLED_LAB=1` puts it into a build, to measure it.
 	define: { __LAB__: JSON.stringify(command === 'serve' || process.env.SPILLED_LAB === '1') },
 	plugins: [
+		theme(),
 		sveltekit({
 			adapter: adapter({ precompress: true }),
 			compilerOptions: { runes: true },

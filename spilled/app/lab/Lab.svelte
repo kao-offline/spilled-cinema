@@ -3,7 +3,7 @@
 	import Glass from '#lib/glass/Glass.svelte';
 	import { backdrop, shadeStyle } from '#lib/glass/backdrop.ts';
 	import { LEVELS } from '#lib/glass/frames.ts';
-	import { SHADES } from '#lib/glass/material.ts';
+	import { SHADES } from './shades.ts';
 	import { quality, type Engine } from '#lib/glass/quality.svelte.ts';
 	import { animate, watchFrames } from '#lib/glass/spring.ts';
 	import Bar, { type Tab } from './Bar.svelte';

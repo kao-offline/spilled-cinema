@@ -22,6 +22,7 @@
     "lab:media": "node scripts/lab-media.ts"
   },
   "devDependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
     "@playwright/test": "^1.66.1",
     "@sveltejs/adapter-node": "^6.0.8",
     "@sveltejs/kit": "^3.6.0",

@@ -6,7 +6,11 @@ export type PrefKey =
 	| 'spilled-subs'
 	| 'spilled-subs-lang'
 	| 'spilled-fit'
-	| 'spilled-remote';
+	| 'spilled-remote'
+	| 'spilled-autoplay'
+	| 'spilled-look'
+	| 'spilled-motion'
+	| 'spilled-searches';
 
 export function getPref(key: PrefKey): string | null {
 	try {

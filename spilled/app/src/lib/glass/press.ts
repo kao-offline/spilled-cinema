@@ -1,15 +1,16 @@
 import type { Attachment } from 'svelte/attachments';
-import { FEEL, Spring, animate, reducedMotion } from './spring.ts';
+import { SPRINGS, SWELL } from '../design/theme.ts';
+import { Spring, animate, reducedMotion } from './spring.ts';
 
 /**
  * Swells and lights up where it is touched, leans after the finger, and springs back.
  * `light` is the part that lights up: on the whole piece, each frame would restyle its text.
  */
-export function press(light: () => HTMLElement | undefined, swell = 0.07): Attachment<HTMLElement> {
+export function press(light: () => HTMLElement | undefined, swell = SWELL): Attachment<HTMLElement> {
 	return (element) => {
-		const down = new Spring(0, FEEL.snappy);
-		const leanX = new Spring(0, FEEL.snappy);
-		const leanY = new Spring(0, FEEL.snappy);
+		const down = new Spring(0, SPRINGS.press);
+		const leanX = new Spring(0, SPRINGS.press);
+		const leanY = new Spring(0, SPRINGS.press);
 		let from: { x: number; y: number } | undefined;
 
 		const step = (seconds: number) => {
@@ -36,7 +37,7 @@ export function press(light: () => HTMLElement | undefined, swell = 0.07): Attac
 			if (event.button) return;
 			from = { x: event.clientX, y: event.clientY };
 			place(event);
-			for (const spring of [down, leanX, leanY]) spring.feel = FEEL.snappy;
+			for (const spring of [down, leanX, leanY]) spring.feel = SPRINGS.press;
 			down.target = 1;
 			animate(step);
 		};
@@ -51,7 +52,7 @@ export function press(light: () => HTMLElement | undefined, swell = 0.07): Attac
 			if (!from) return;
 			from = undefined;
 			for (const spring of [down, leanX, leanY]) {
-				spring.feel = FEEL.bouncy;
+				spring.feel = SPRINGS.release;
 				spring.target = 0;
 			}
 			animate(step);

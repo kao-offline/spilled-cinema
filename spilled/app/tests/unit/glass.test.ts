@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { FrameJudge } from '../../src/lib/glass/frames.ts';
-import { LOOK, contrastOn, curve, optics, tintFor } from '../../src/lib/glass/material.ts';
-import { FEEL, Spring } from '../../src/lib/glass/spring.ts';
+import { LOOK, SPRINGS } from '../../src/lib/design/theme.ts';
+import { contrastOn, curve, optics, tintFor } from '../../src/lib/glass/material.ts';
+import { Spring } from '../../src/lib/glass/spring.ts';
 
 const play = (spring: Spring, seconds: number, frame: number) => {
 	for (let time = 0; time < seconds - 1e-9; time += frame) spring.step(frame);
@@ -9,7 +10,7 @@ const play = (spring: Spring, seconds: number, frame: number) => {
 };
 
 describe('spring', () => {
-	test.each(Object.entries(FEEL))('%s arrives and stops', (_, feel) => {
+	test.each(Object.entries(SPRINGS))('%s arrives and stops', (_, feel) => {
 		const spring = new Spring(0, feel);
 		spring.target = 1;
 		let steps = 0;
@@ -20,7 +21,7 @@ describe('spring', () => {
 
 	test('moves the same at any frame rate', () => {
 		const at = (frame: number) => {
-			const spring = new Spring(0, FEEL.bouncy);
+			const spring = new Spring(0, SPRINGS.release);
 			spring.target = 100;
 			return play(spring, 0.2, frame);
 		};
@@ -28,7 +29,7 @@ describe('spring', () => {
 	});
 
 	test('keeps its speed when it is sent back half way', () => {
-		const spring = new Spring(0, FEEL.snappy);
+		const spring = new Spring(0, SPRINGS.press);
 		spring.target = 1;
 		play(spring, 0.05, 1 / 60);
 		const { value, velocity } = spring;

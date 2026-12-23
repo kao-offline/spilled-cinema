@@ -1,17 +1,9 @@
-/** Stiffness and damping, mass 1. */
-export type SpringFeel = readonly [stiffness: number, damping: number];
+import { SPRINGS, type SpringFeel } from '../design/theme.ts';
 
-/** The first three are liquid-gooey's presets. */
-export const FEEL = {
-	snappy: [480, 34],
-	smooth: [190, 26],
-	bouncy: [320, 17],
-	/** For large things: settles without swinging past. */
-	grow: [260, 28]
-} as const satisfies Record<string, SpringFeel>;
-
+/** The person can ask for less motion in their system or in Spilled's settings. */
 export const reducedMotion = () =>
-	typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+	document.documentElement.dataset.motion === 'less' ||
+	(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 /**
  * A spring that can be sent somewhere else at any moment and keeps its speed. Solved
@@ -23,7 +15,7 @@ export class Spring {
 	velocity = 0;
 	feel: SpringFeel;
 
-	constructor(value: number, feel: SpringFeel = FEEL.snappy) {
+	constructor(value: number, feel: SpringFeel = SPRINGS.press) {
 		this.value = this.target = value;
 		this.feel = feel;
 	}

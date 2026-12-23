@@ -1,3 +1,4 @@
+import { isTvBrowser } from '../design/size.ts';
 import { FrameJudge, LEVELS, type Level } from './frames.ts';
 import { watchFrames } from './spring.ts';
 
@@ -37,7 +38,7 @@ class Quality {
 		const canFilter = chromium();
 		const canBend = canFilter || shaders();
 		this.engine = canFilter ? 'filter' : 'shader';
-		this.best = smallBoard() ? 'solid' : canBend ? 'full' : 'simple';
+		this.best = smallBoard() ? 'solid' : canBend && !isTvBrowser(navigator.userAgent) ? 'full' : 'simple';
 		this.judge = new FrameJudge(this.worse(this.best, this.remembered()));
 		const clear = matchMedia('(prefers-reduced-transparency: reduce)');
 		const pick = () => {

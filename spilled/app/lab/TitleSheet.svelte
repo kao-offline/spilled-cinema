@@ -2,8 +2,9 @@
 	import { onMount, tick } from 'svelte';
 	import Glass from '#lib/glass/Glass.svelte';
 	import { backdrop, openLayer, shadeStyle } from '#lib/glass/backdrop.ts';
-	import { SHADES } from '#lib/glass/material.ts';
-	import { FEEL, Spring, animate, reducedMotion } from '#lib/glass/spring.ts';
+	import { SHADES } from './shades.ts';
+	import { SPRINGS } from '#lib/design/theme.ts';
+	import { Spring, animate, reducedMotion } from '#lib/glass/spring.ts';
 	import Icon from './Icon.svelte';
 	import type { Title } from './media.ts';
 
@@ -31,8 +32,8 @@
 	let actions = $state<HTMLElement>();
 	let fade = $state<HTMLElement>();
 	let back = $state<HTMLElement>();
-	const open = new Spring(0, FEEL.grow);
-	const wide = new Spring(0, FEEL.smooth);
+	const open = new Spring(0, SPRINGS.open);
+	const wide = new Spring(0, SPRINGS.calm);
 	const within = (value: number) => Math.min(1, Math.max(0, value));
 	const mix = (a: number, b: number, part: number) => a + (b - a) * part;
 
@@ -115,7 +116,7 @@
 		const landed = part > 0.97 && open.target === 1;
 		wide.target = landed && decoded ? 1 : 0;
 		// Leaves faster than it comes, or two pages would show through each other.
-		wide.feel = wide.target ? FEEL.smooth : [1600, 80];
+		wide.feel = wide.target ? SPRINGS.calm : [1600, 80];
 		const fading = wide.step(seconds, 0.004);
 		// The shader gets its new pictures after this, and that takes it a moment.
 		openLayer(1, moving || fading ? part > 0.5 : undefined);

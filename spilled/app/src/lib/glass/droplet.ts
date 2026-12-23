@@ -2,6 +2,7 @@
  * The moving droplet of liquid-gooey 0.2.2, without React and for sideways movement only.
  * MIT, Copyright (c) 2026 Jakub. The licence is in `liquid-gooey.LICENSE`.
  */
+import { SPRINGS } from '../design/theme.ts';
 import { Spring } from './spring.ts';
 
 export interface Blob {
@@ -33,7 +34,7 @@ export class Droplet {
 	 * stays between. Swinging past an end it is squashed against the wall instead.
 	 */
 	step(seconds: number, x: number, speed: number, width: number, height: number, walls: [number, number]) {
-		const tail = (this.tail ??= new Spring(x, [170, 22]));
+		const tail = (this.tail ??= new Spring(x, SPRINGS.tail));
 		tail.target = x;
 		const moving = tail.step(seconds, 0.05);
 		const stretch = Math.min(MAX_STRETCH, Math.abs(speed) * STRETCH);
