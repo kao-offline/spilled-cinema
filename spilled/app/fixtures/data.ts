@@ -36,8 +36,13 @@ const entry = (n: number): Entry => {
 
 export const ENTRIES = Array.from({ length: 64 }, (_, n) => entry(n));
 
+/** TMDB knows every title, by its number there. */
 export const findEntry = (provider: string, kind: string, slug: string) =>
-	ENTRIES.find((e) => e.provider === provider && e.kind === kind && e.slug === slug);
+	ENTRIES.find(
+		(e) =>
+			e.kind === kind &&
+			(provider === 'tmdb' ? String(1000 + e.n) === slug : e.provider === provider && e.slug === slug)
+	);
 
 export function makeData(art: ArtBase) {
 	const poster = (n: number) => `${art}/t/p/original/poster-${n}.jpg`;
@@ -153,6 +158,24 @@ export function makeData(art: ArtBase) {
 		};
 	};
 
+	/** What TMDB knows. Of every second series the first two episodes are in the files here. */
+	const known = (e: Entry): Title => {
+		const { seasons, ...rest } = title(e);
+		const here = (code: string) => e.n % 2 === 0 && /^s01e0[12]$/.test(code);
+		return {
+			...rest,
+			provider: 'tmdb',
+			providerLabel: 'TMDB',
+			slug: String(1000 + e.n),
+			seasons: seasons.map((s) => ({
+				...s,
+				episodes: s.episodes.map((episode) => ({ ...episode, playable: here(episode.code) }))
+			})),
+			alternatives: [],
+			playable: e.kind === 'series' && e.n % 2 === 0
+		};
+	};
+
 	const hit = (e: Entry): SearchHit => ({
 		provider: e.provider,
 		kind: e.kind,
@@ -190,5 +213,5 @@ export function makeData(art: ArtBase) {
 		at
 	});
 
-	return { feeds, feedPage, discover, tmdb, title, hit, person, saved, poster, wide };
+	return { feeds, feedPage, discover, tmdb, title, known, hit, person, saved, poster, wide };
 }

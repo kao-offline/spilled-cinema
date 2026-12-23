@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { afterNavigate, goto } from '$app/navigation';
 	import { onMount, untrack } from 'svelte';
-	import { titleHref, watched, watchHref } from '#lib/api/format.ts';
+	import { canPlay, titleHref, watched, watchHref } from '#lib/api/format.ts';
 	import { actions, reads, tabCache, type ArtworkChoice } from '#lib/api/index.ts';
 	import { notices } from '#lib/app.svelte.ts';
 	import { download } from '#lib/downloads.svelte.ts';
@@ -98,6 +98,8 @@
 		{#if gone}
 			<p data-state="no-source">None of this server's sources has this title right now.</p>
 			{#if meta?.tmdbId}<a href={`/tmdb/${data.ref.kind}/${meta.tmdbId}`}>Look for it again</a>{/if}
+		{:else if !canPlay(title)}
+			<p data-state="not-playable">There is nothing to play for this title on this server.</p>
 		{:else if next}
 			<a href={watchHref(data.ref, next.code)}>{next.resume ? 'Resume' : 'Play'} {next.label ?? ''}</a>
 		{/if}
@@ -109,8 +111,8 @@
 		<button type="button" aria-pressed={saved?.favorite ?? false} onclick={() => data.vault.toggleFavorite(title)}>
 			Favorite
 		</button>
-		{#if title.kind === 'movie'}
-			<button type="button" onclick={() => download(data.ref, 'movie')}>Download</button>
+		{#if title.kind === 'movie' && canPlay(title)}
+			<button type="button" onclick={() => download(data.ref, 'movie', title.title)}>Download</button>
 		{/if}
 		{#if data.session.data?.account}
 			<button type="button" aria-expanded={choosing} onclick={() => (choosing = !choosing)}>Artwork</button>
@@ -156,10 +158,12 @@
 				{#each episodes as episode (episode.code)}
 					{const progress = $derived(data.vault.progressFor(id, episode.code))}
 					<li>
-						<a href={watchHref(data.ref, episode.code)}>
+						{#snippet name()}
 							<Picture url={episode.still} role="still" sizes="300px" width={300} height={169} />
 							{episode.number}. {episode.title ?? `Episode ${episode.number}`}
-						</a>
+						{/snippet}
+						{#if canPlay(episode)}<a href={watchHref(data.ref, episode.code)}>{@render name()}</a>
+						{:else}{@render name()}{/if}
 						<!-- They come later. The empty line keeps their place. -->
 						<div>
 							<small>{(languages?.data?.episodes[episode.code] ?? []).map((l) => l.label).join(', ') || '\u00a0'}</small>
@@ -170,7 +174,13 @@
 							aria-pressed={watched(progress)}
 							onclick={() => data.vault.setWatched(title, episode.code, !watched(progress))}>Watched</button
 						>
-						<button type="button" onclick={() => download(data.ref, episode.code)}>Download</button>
+						{#if canPlay(episode)}
+							<button
+								type="button"
+								onclick={() => download(data.ref, episode.code, `${title.title} S${season} E${episode.number}`)}
+								>Download</button
+							>
+						{/if}
 					</li>
 				{/each}
 			</ol>

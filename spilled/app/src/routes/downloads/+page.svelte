@@ -51,7 +51,8 @@
 		</section>
 	{/if}
 
-	{#if data.jobs}
+	<!-- A server that only has its own files never downloads anything. -->
+	{#if data.jobs && (!data.jobs.data || data.jobs.data.ffmpeg || data.jobs.data.jobs.length)}
 		<section aria-label="Server downloads">
 			<h2>On the server</h2>
 			<QueryState query={data.jobs} />

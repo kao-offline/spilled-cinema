@@ -7,6 +7,7 @@ import type {
 	Language,
 	LibraryItem,
 	Passkey,
+	Play,
 	ProfileState,
 	Progress,
 	Provider,
@@ -187,7 +188,9 @@ export function fixtureBackend(options: FixtureOptions = {}): Backend {
 							{ id: 'latest-movies', title: 'Movies' },
 							{ id: 'latest-series', title: 'Series' }
 						]
-					}
+					},
+					// Knows about titles. Whether one plays depends on the files here.
+					{ id: 'tmdb', label: 'TMDB', playable: false }
 				] satisfies Provider[]);
 			case 'feeds': {
 				const [, provider] = path;
@@ -284,13 +287,19 @@ export function fixtureBackend(options: FixtureOptions = {}): Backend {
 		const [, provider = '', kind = '', slug = '', code, action] = path;
 		const entry = findEntry(provider, kind, slug);
 		if (!entry) return problem(404, 'That title is not on this server any more.');
-		if (!code) return Response.json(data.title(entry));
+		const own = provider === 'tmdb' ? data.known(entry) : undefined;
+		if (!code) return Response.json(own ?? data.title(entry));
 		if (code === 'languages') {
 			const season = Number(query.get('season') ?? 1);
 			const episodes = data.title(entry).seasons.find((s) => s.number === season)?.episodes ?? [];
 			return Response.json({
 				episodes: Object.fromEntries(episodes.map((e) => [e.code, languagesOf(kind)]))
 			});
+		}
+		if (own && (action === 'play' || action === 'players')) {
+			const found = own.seasons.flatMap((s) => s.episodes).find((e) => e.code === code);
+			if (!found?.playable) return notAvailable("This isn't in your files.");
+			if (action === 'play') return Response.json(FILE);
 		}
 		const players = playersOf(provider, kind);
 		if (action === 'players') return Response.json({ players });
@@ -326,6 +335,7 @@ export function fixtureBackend(options: FixtureOptions = {}): Backend {
 
 	function downloads({ method, path, input }: Call): Response {
 		if (method === 'POST') {
+			if (input.provider === 'tmdb') return notAvailable("Downloading to the server isn't available.");
 			const job: DownloadJob = {
 				id: `job-${world.jobs.length + 1}`,
 				name: `${input.slug} ${input.code}`,
@@ -518,6 +528,20 @@ const newProfile = (user: User): Profile => ({
 });
 
 const languagesOf = (kind: string) => (kind === 'movie' ? [ENGLISH] : [CZECH, ENGLISH]);
+
+const notAvailable = (message: string) => problem(404, message, { code: 'not_available' });
+
+/** One of the person's own files. */
+const FILE: Play = {
+	id: 'file-1',
+	stream: '/media/file-1',
+	kind: 'file',
+	host: 'library',
+	hostLabel: 'Your files',
+	language: { id: 'original', label: 'Original' },
+	languages: [{ id: 'original', label: 'Original' }],
+	subtitles: []
+};
 
 /** Two hosts for each language. Only the English streams come with subtitles. */
 const playersOf = (provider: string, kind: string): SourcePlayer[] =>

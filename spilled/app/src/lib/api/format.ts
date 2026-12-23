@@ -3,6 +3,13 @@ import type { Episode, Kind, LibraryItem, Progress, Provider, Title } from './ty
 export const providerName = (id: string, providers: readonly Provider[] | undefined) =>
 	providers?.find((p) => p.id === id)?.label ?? id;
 
+/** Whether there is something to play. Servers that don't say have it. */
+export const canPlay = (thing: { playable?: boolean } | undefined) => thing?.playable !== false;
+
+/** The sources to pick from. TMDB only knows about titles, so it isn't a place to go. */
+export const placesToWatch = (providers: readonly Provider[] | undefined) =>
+	(providers ?? []).filter(canPlay);
+
 /** Lowercase without accents: "Perníkový táta" → "pernikovy tata". */
 export const fold = (text: string) =>
 	text
@@ -30,7 +37,9 @@ export const episodeLabel = ({ season, episode }: FlatEpisode) =>
 export function nextEpisode(title: EpisodeList | undefined, code: string): FlatEpisode | undefined {
 	const all = flatEpisodes(title);
 	const i = all.findIndex((e) => e.episode.code === code);
-	return i < 0 ? undefined : all[i + 1];
+	const next = i < 0 ? undefined : all[i + 1];
+	// A missing episode ends the run: jumping over it would spoil it.
+	return next && canPlay(next.episode) ? next : undefined;
 }
 
 export const progressKey = (provider: string, kind: string, slug: string, code: string) =>

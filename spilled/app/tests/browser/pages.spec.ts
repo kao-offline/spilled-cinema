@@ -131,3 +131,47 @@ test('the glass lab is not in this build', async ({ page }) => {
 	// After an error the app looks for a newer version. If it doesn't know its own, it reloads for ever.
 	expect(loads).toBe(1);
 });
+
+test.describe('a title TMDB knows', () => {
+	test('has no Play or Download without a file', async ({ page, world }) => {
+		await world.signIn();
+		await open(page, '/title/tmdb/series/1001');
+		await expect(page.getByText('There is nothing to play for this title on this server.')).toBeVisible();
+		await expect(page.getByText('Chapter 1', { exact: false }).first()).toBeVisible();
+		await expect(page.getByRole('link', { name: /Play|Resume|Chapter/ })).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Download' })).toHaveCount(0);
+		// It can still be saved for later.
+		await expect(page.getByRole('button', { name: /(Add to|Remove from) vault/ })).toBeVisible();
+	});
+
+	test('plays the episodes that are here, and saves one to this device', async ({ page, world }, { project }) => {
+		await world.signIn();
+		await open(page, '/title/tmdb/series/1000');
+		await expect(page.getByRole('link', { name: /^Play/ })).toBeVisible();
+		await expect(page.getByRole('link', { name: /Chapter/ })).toHaveCount(2);
+		await expect(page.getByRole('button', { name: 'Download' })).toHaveCount(2);
+		await page.getByRole('button', { name: 'Download' }).first().click();
+		await expect(page.getByText('Saving to this device.')).toBeVisible();
+		await page.getByRole('link', { name: 'Downloads' }).click();
+		const here = page.getByLabel('On this device');
+		// Playwright's WebKit on Windows refuses to open its file storage.
+		if (project.name === 'iphone') await expect(here.getByText("This browser can't keep videos offline.")).toBeVisible();
+		else await expect(here.getByRole('link', { name: /S1 E1/ })).toBeVisible();
+	});
+
+	test('is not an error when an old link asks to play it', async ({ page, world }) => {
+		await world.signIn();
+		await open(page, '/watch/tmdb/series/1000/s02e01');
+		await expect(page.locator('[data-state=not-available]')).toHaveText("This isn't in your files.");
+		await expect(page.getByRole('alert')).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+	});
+
+	test('does not make TMDB a source in the menu', async ({ page, world }) => {
+		await world.signIn();
+		await open(page, '/');
+		const menu = page.getByRole('navigation', { name: 'Main' });
+		await expect(menu.getByText('My files')).toBeVisible();
+		await expect(menu.getByText('TMDB')).toHaveCount(0);
+	});
+});

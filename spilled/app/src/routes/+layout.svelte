@@ -4,6 +4,7 @@
 	import { onMount } from 'svelte';
 	import { markHydrated } from '#lib/api/load.ts';
 	import { tabCache } from '#lib/api/index.ts';
+	import { placesToWatch } from '#lib/api/format.ts';
 	import { notices, openVault } from '#lib/app.svelte.ts';
 	import { gate } from '#lib/auth/gate.ts';
 	import { prefetchOnIntent } from '#lib/prefetch.ts';
@@ -71,7 +72,7 @@
 	<header>
 		<nav aria-label="Main">
 			<a href="/">Home</a>
-			{#each data.providers?.data ?? [] as provider (provider.id)}
+			{#each placesToWatch(data.providers?.data) as provider (provider.id)}
 				<a href={`/source/${provider.id}`}>{provider.label}</a>
 			{/each}
 			<a href="/explore">Explore</a>

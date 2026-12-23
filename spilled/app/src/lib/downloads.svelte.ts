@@ -1,6 +1,7 @@
 import { actions, ApiError, reads, type DownloadJob, type TitleRef } from './api/index.ts';
 import { tabCache } from './api/index.ts';
 import { notices } from './app.svelte.ts';
+import { deviceFiles } from './offline/files.svelte.ts';
 
 const POLL = 1500;
 export const isActive = (job: DownloadJob) => job.state === 'running' || job.state === 'queued';
@@ -23,14 +24,28 @@ export function followDownloads(): () => void {
 	};
 }
 
-export async function download(ref: TitleRef, code: string, lang?: string | null): Promise<void> {
+/** Has the server fetch it. A server that only has its own files gives us the file instead. */
+export async function download(ref: TitleRef, code: string, title: string): Promise<void> {
 	try {
-		await actions.startDownload(ref, code, lang);
+		await actions.startDownload(ref, code);
 		notices.show('Downloading on the server.');
 		reads().downloads();
 	} catch (cause) {
-		notices.show(cause instanceof ApiError ? cause.message : 'The download did not start.');
+		if (!(cause instanceof ApiError && cause.notAvailable)) return failed(cause);
+		await saveHere(ref, code, title).catch(failed);
 	}
+}
+
+const failed = (cause: unknown) =>
+	notices.show((cause instanceof Error && cause.message) || 'The download did not start.');
+
+async function saveHere(ref: TitleRef, code: string, title: string): Promise<void> {
+	const { kind, stream, subtitles } = await actions.play(ref, code, {});
+	const fileId = kind === 'file' ? stream.match(/^\/media\/([^/?]+)$/)?.[1] : undefined;
+	if (!fileId) throw new Error("This can't be downloaded.");
+	await deviceFiles.open();
+	await deviceFiles.save({ fileId: decodeURIComponent(fileId), title, captions: subtitles.length > 0 });
+	notices.show('Saving to this device.');
 }
 
 export async function removeDownload(id: string): Promise<void> {

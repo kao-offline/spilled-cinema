@@ -11,7 +11,8 @@
 	<button type="button" onclick={back}>Back</button>
 	{#if state.phase === 'finding'}<p role="status">Finding a source that works…</p>{/if}
 	{#if state.phase === 'loading'}<p role="status">Loading…</p>{/if}
-	{#if state.message}<p role="alert">{state.message}</p>{/if}
+	{#if state.phase === 'unavailable'}<p data-state="not-available">{state.message}</p>
+	{:else if state.message}<p role="alert">{state.message}</p>{/if}
 	{#if state.phase === 'stuck'}
 		<button type="button" onclick={() => engine.retry()}>Try again</button>
 	{/if}

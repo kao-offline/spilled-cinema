@@ -7,6 +7,8 @@ export class ApiError extends Error {
 	readonly status: number;
 	readonly setup: boolean;
 	readonly login: boolean;
+	/** Nothing on this server can answer that. A normal answer, not a fault. */
+	readonly notAvailable: boolean;
 
 	constructor(status: number, problem: Partial<ApiProblem>) {
 		super(problem.error || fallbackMessage(status));
@@ -14,6 +16,7 @@ export class ApiError extends Error {
 		this.status = status;
 		this.setup = problem.setup === true;
 		this.login = problem.login === true;
+		this.notAvailable = problem.code === 'not_available';
 	}
 
 	/** Trying again later can work: no connection, a busy server, or a server fault. */

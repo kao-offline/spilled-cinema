@@ -221,6 +221,15 @@ describe('a broken source', () => {
 		expect(p.engine.state.failed).toEqual(['alpha-cs-dub']);
 	});
 
+	it('is something else than a title the server does not have', async () => {
+		const p = setup();
+		const missing = Object.assign(new Error("This isn't in your files."), { notAvailable: true });
+		p.engine.load({ ...p.item(), play: () => Promise.reject(missing) });
+		await vi.waitFor(() => expect(p.engine.state.phase).toBe('unavailable'));
+		expect(p.engine.state.message).toBe("This isn't in your files.");
+		expect(p.streams).toHaveLength(0);
+	});
+
 	it('says so when nothing is left, and can try again', async () => {
 		const p = setup();
 		p.engine.load(p.item());

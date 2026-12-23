@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import {
+		canPlay,
 		episodeLabel,
 		flatEpisodes,
 		nextEpisode,
@@ -74,10 +75,17 @@
 	</Player>
 	<h1>{now.title}</h1>
 	<p>{now.context ?? ''}</p>
-	<button type="button" onclick={() => download(data.ref, data.code)}>Download</button>
+	{#if canPlay(title) && canPlay(entry?.episode)}
+		<button
+			type="button"
+			onclick={() =>
+				download(data.ref, data.code, [title?.title, entry && episodeLabel(entry)].filter(Boolean).join(' '))}
+			>Download</button
+		>
+	{/if}
 	{#if title?.kind === 'series'}
 		<ol>
-			{#each flatEpisodes(title) as e (e.episode.code)}
+			{#each flatEpisodes(title).filter((e) => canPlay(e.episode)) as e (e.episode.code)}
 				<li>
 					<a
 						href={watchHref(data.ref, e.episode.code)}

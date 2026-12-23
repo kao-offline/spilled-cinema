@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compress, pickEncoding } from '../../server/compress.ts';
-import { fold } from '../../src/lib/api/format.ts';
-import type { Segment, Session, SourcePlayer } from '../../src/lib/api/types.ts';
+import { fold, nextEpisode, placesToWatch } from '../../src/lib/api/format.ts';
+import type { Progress, Segment, Session, SourcePlayer, Title } from '../../src/lib/api/types.ts';
 import { gate, safeNext } from '../../src/lib/auth/gate.ts';
 import { deviceLabel, fromBase64Url, toBase64Url } from '../../src/lib/auth/passkey.ts';
 import { artwork } from '../../src/lib/images.ts';
@@ -17,6 +17,7 @@ import {
 	subtitleLanguage
 } from '../../src/lib/player/subtitles.ts';
 import { nearest, type Box } from '../../src/lib/remote/spatial.ts';
+import { nextUp } from '../../src/lib/vault/vault.svelte.ts';
 
 const at = (path: string) => new URL(path, 'https://app.test');
 
@@ -40,6 +41,38 @@ describe('who may see what', () => {
 		for (const bad of [null, '', 'https://evil.test', '//evil.test', '/\\evil.test', '/login', '/login?next=/']) {
 			expect(safeNext(bad)).toBe('/');
 		}
+	});
+});
+
+describe('titles with files missing', () => {
+	const show = (...playable: (boolean | undefined)[]) =>
+		({
+			kind: 'series',
+			seasons: [{ number: 1, episodes: playable.map((p, i) => ({ code: `s01e0${i + 1}`, number: i + 1, playable: p })) }]
+		}) as Title;
+	const seen = (code: string, t: number) => (asked: string) =>
+		asked === code ? ({ t, d: 100, at: 1 } as Progress) : undefined;
+	const nothing = () => undefined;
+
+	it('offers only what plays', () => {
+		expect(nextUp(show(undefined, undefined), nothing)?.code).toBe('s01e01');
+		expect(nextUp(show(false, true), nothing)?.code).toBe('s01e02');
+		expect(nextUp(show(false, false), nothing)).toBeUndefined();
+		expect(nextUp({ kind: 'movie', playable: false } as Title, nothing)).toBeUndefined();
+		// Half watched, and the file is gone since.
+		expect(nextUp(show(true, false, true), seen('s01e02', 50))).toMatchObject({ code: 's01e03', resume: false });
+		expect(nextUp(show(true, true, false), seen('s01e02', 100))?.code).toBe('s01e01');
+	});
+
+	it('does not jump over a missing episode by itself', () => {
+		expect(nextEpisode(show(true, true), 's01e01')?.episode.code).toBe('s01e02');
+		expect(nextEpisode(show(true, false, true), 's01e01')).toBeUndefined();
+	});
+
+	it('does not count a source that only knows about titles', () => {
+		const tmdb = { id: 'tmdb', label: 'TMDB', playable: false };
+		expect(placesToWatch([tmdb, { id: 'library', label: 'Your files', playable: true }])).toHaveLength(1);
+		expect(placesToWatch([tmdb])).toEqual([]);
 	});
 });
 

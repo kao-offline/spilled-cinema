@@ -46,6 +46,8 @@ export type Phase =
 	/** A stream is known and the first picture is on its way. */
 	| 'loading'
 	| 'ready'
+	/** The server doesn't have this. Trying again won't help. */
+	| 'unavailable'
 	/** Nothing plays by itself: `players` lists what to try, `message` says why. */
 	| 'stuck';
 
@@ -309,6 +311,11 @@ export class PlayerEngine {
 			);
 		} catch (cause) {
 			if (abort.signal.aborted) return;
+			const { notAvailable, message } = cause as { notAvailable?: boolean; message: string };
+			if (notAvailable && !this.#source && !this.#skipHosts.length && !this.#stream) {
+				this.#set({ phase: 'unavailable', message, switching: false });
+				return;
+			}
 			this.#notFound(cause instanceof Error ? cause.message : 'Nothing here can be played.');
 			return;
 		}

@@ -4,7 +4,13 @@ export type Kind = 'series' | 'movie';
 export type Role = 'owner' | 'member';
 export type Language = { id: string; label: string };
 
-export type ApiProblem = { error: string; setup?: boolean; login?: boolean };
+export type ApiProblem = {
+	error: string;
+	setup?: boolean;
+	login?: boolean;
+	/** `not_available`: nothing on this server can answer. Expected, not a fault. */
+	code?: string;
+};
 
 export type Account = {
 	id: string;
@@ -105,6 +111,8 @@ export type SearchHit = {
 	altTitle?: string | null;
 	years?: string | null;
 	poster?: string | null;
+	/** `false` when there is no file or source to play. Older servers don't say. */
+	playable?: boolean;
 };
 
 export type Episode = {
@@ -115,6 +123,8 @@ export type Episode = {
 	overview?: string | null;
 	still?: string | null;
 	airDate?: string | null;
+	/** `false` when there is no file or source to play. Older servers don't say. */
+	playable?: boolean;
 };
 
 export type Season = { number: number; episodes: Episode[] };
@@ -158,6 +168,8 @@ export type Title = {
 	seasons: Season[];
 	meta?: TitleMeta | null;
 	alternatives: Alternative[];
+	/** `false` when there is no file or source to play. Older servers don't say. */
+	playable?: boolean;
 };
 
 export type SubtitleTrack = { label: string; url: string; default: boolean };
@@ -213,6 +225,8 @@ export type TmdbItem = {
 	backdrop?: string | null;
 	overview?: string | null;
 	rating?: number | null;
+	/** `false` when there is no file or source to play. Older servers don't say. */
+	playable?: boolean;
 };
 
 export type Discover = {
@@ -255,6 +269,12 @@ export type Downloads = { ffmpeg: boolean; jobs: DownloadJob[] };
 
 export type VaultFile = { id: string; title: string; captions: boolean };
 /** A place titles come from. `feeds` are lists it can page through, if it has any. */
-export type Provider = { id: string; label: string; feeds?: { id: string; title: string }[] };
+export type Provider = {
+	id: string;
+	label: string;
+	feeds?: { id: string; title: string }[];
+	/** `false` when it only knows about titles, as TMDB does. */
+	playable?: boolean;
+};
 
 export type RemoteSession = { token: string; url: string; lan: boolean };

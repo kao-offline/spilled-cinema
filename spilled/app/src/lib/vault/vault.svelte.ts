@@ -1,4 +1,5 @@
 import {
+	canPlay,
 	episodeLabel,
 	flatEpisodes,
 	libraryItem,
@@ -493,6 +494,7 @@ export function nextUp(
 	title: Title,
 	progressFor: (code: string) => Progress | undefined
 ): NextUp | undefined {
+	if (!canPlay(title)) return undefined;
 	if (title.kind === 'movie') {
 		const p = progressFor('movie');
 		return { code: 'movie', resume: Boolean(p && !watched(p) && p.t > 20) };
@@ -507,10 +509,13 @@ export function nextUp(
 			last = i;
 		}
 	});
-	const at = (i: number, resume: boolean): NextUp | undefined => {
-		const entry = all[i];
+	const from = (i: number, resume: boolean): NextUp | undefined => {
+		const entry = all.slice(i).find(({ episode }) => canPlay(episode));
 		return entry && { code: entry.episode.code, label: episodeLabel(entry), resume };
 	};
-	if (latest && !watched(latest)) return at(last, latest.t > 0);
-	return at(last + 1, false) ?? at(0, false);
+	if (latest && !watched(latest)) {
+		const here = canPlay(all[last]?.episode);
+		return from(last, here && latest.t > 0) ?? from(0, false);
+	}
+	return from(last + 1, false) ?? from(0, false);
 }
