@@ -3,12 +3,13 @@ import type { AddressInfo } from 'node:net';
 import { pathToFileURL } from 'node:url';
 import { getBackend, isBackendPath, setBackend, type Backend } from './backend.ts';
 import { compress } from './compress.ts';
+import { connectMedia, loadMedia, type Service } from './media.ts';
 
 /**
  * The one process that serves pages and the API. Set `SPILLED_FIXTURES=1` for made-up
  * data, or `SPILLED_API_ORIGIN` to use a server that already runs.
  *
- * In production only this folder, `build` and `spilled/core` are there, so nothing here
+ * In production only this folder, `build`, `spilled/core` and `spilled/media` are there, so nothing here
  * may import a package.
  */
 
@@ -21,8 +22,8 @@ process.env.PROTOCOL_HEADER ??= 'x-forwarded-proto';
 type CoreModule = {
 	loadEnvFiles(): void;
 	optionsFromEnv(): object;
-	createCore(options: object): Promise<{ listening(address: AddressInfo): void; close(): Promise<void> }>;
-	createPipeline(parts: { core: object; services: object[] }): Backend['handle'];
+	createCore(options: object): Promise<Service & { listening(address: AddressInfo): void }>;
+	createPipeline(parts: { core: Service; services: Service[] }): Backend['handle'];
 	clientIpReader(trusted: string[]): (peer: string, headers: Headers) => string;
 	trustedProxies(): string[];
 	toNodeListener(handle: (request: Request, clientIp: string) => Promise<Response>): RequestListener;
@@ -42,9 +43,16 @@ async function startCore() {
 	})) as CoreModule;
 	module.loadEnvFiles();
 	const core = await module.createCore(module.optionsFromEnv());
-	// TODO: spilled/media goes into `services` once it is merged.
-	const handle = module.createPipeline({ core, services: [] });
-	setBackend({ handle, close: () => core.close() });
+	const mediaModule = await loadMedia();
+	if (!mediaModule) console.warn('spilled/media is not built: there is nothing to watch.');
+	const services = mediaModule ? [connectMedia(mediaModule, core)] : [];
+	const handle = module.createPipeline({ core, services });
+	setBackend({
+		handle,
+		async close() {
+			for (const service of [...services, core]) await service.close();
+		}
+	});
 	return {
 		listening: core.listening.bind(core),
 		clientIp: module.clientIpReader(module.trustedProxies()),
