@@ -33,6 +33,8 @@ server.listen(3030, () => core.listening(server.address() as AddressInfo));
 
 Compress pages in the server entry if you like, but leave answers alone that already have a `content-encoding`, and never compress `text/event-stream`.
 
+`core.guestsSeeLibrary()` says whether visitors without an account may see the library right now. Pass it to media as `guestsSeeLibrary: () => core.guestsSeeLibrary()`.
+
 `relink(items)` finds the sites that carry each saved title and returns `{ linked, updates: [{ item, patch }] }`. Core calls it 20 seconds after start, then daily, and on `POST /api/library/link`. Without it that route answers 503.
 
 ## Settings
