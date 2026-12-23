@@ -135,7 +135,8 @@ try {
   const { stdout, stderr } = quiet("logs", name);
   assert.doesNotMatch(stdout + stderr, /error|warning/i);
   step("nothing but its own messages in the log");
-  console.log(`  image: ${Math.round(Number(docker("image", "inspect", "-f", "{{.Size}}", image)) / 1e6)} MB`);
+  const size = docker("run", "--rm", "--user", "root", image, "du", "-xsm", "/").split(/\s/)[0];
+  console.log(`  image: ${size} MB unpacked`);
 } catch (error) {
   const { stdout, stderr } = quiet("logs", name);
   console.error(`The container said:\n${stdout}${stderr}`);
