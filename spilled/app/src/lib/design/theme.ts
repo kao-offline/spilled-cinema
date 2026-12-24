@@ -110,8 +110,21 @@ export const TYPE = {
 
 /* ---------------------------------------------------------------- distances */
 
+/** Sizes that scripts need too, to move things. Only these travel to the browser as numbers. */
+export const MOVED = {
+	'space-2xl': [32, 32, 48],
+	'dock-height': [68, 72, 142],
+	'dock-item': [69.2, 119.2, 240],
+	'dock-pad': [6, 6, 8],
+	/** After scrolling down. A TV doesn't. */
+	'dock-small-height': [56, 56, 142],
+	'dock-small-item': [52, 54, 240]
+} as const satisfies Record<string, Sized<number>>;
+
 /** Text here is CSS as it is, and may use the other names. */
 export const LENGTHS = {
+	...MOVED,
+
 	/* Steps, for the space inside things. */
 	'space-2xs': [4, 4, 6],
 	'space-xs': [6, 6, 10],
@@ -119,7 +132,6 @@ export const LENGTHS = {
 	'space-m': [12, 12, 18],
 	'space-l': [16, 16, 24],
 	'space-xl': [24, 24, 36],
-	'space-2xl': [32, 32, 48],
 
 	/* Page */
 	'page-margin': [18, 'max(64px, (100vw - 1720px) / 2)', 96],
@@ -171,17 +183,11 @@ export const LENGTHS = {
 	'tabs-pad': 5,
 
 	/* Dock */
-	'dock-height': [68, 72, 142],
-	'dock-item': [69.2, 119.2, 240],
-	'dock-pad': [6, 6, 8],
 	'dock-edge': [12, 24, 60],
 	'dock-icon': [22, 22, 42],
 	/** Between the icon and its name: beside it, and below it. */
 	'dock-label-gap': [0, 10, 18],
 	'dock-label-drop': [2, 0, 0],
-	/** After scrolling down. A TV doesn't. */
-	'dock-small-height': [56, 56, 142],
-	'dock-small-item': [52, 54, 240],
 
 	/* Cards */
 	'card-gap': [14, 20, 30],

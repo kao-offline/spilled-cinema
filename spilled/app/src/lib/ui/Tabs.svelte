@@ -32,8 +32,13 @@
 	$effect(() => {
 		const item = selected === undefined ? undefined : items[selected];
 		const scroller = box?.parentElement;
-		if (!item || !scroller || scroller.scrollWidth <= scroller.clientWidth) return;
-		scroller.scrollTo({ left: item.offsetLeft - (scroller.clientWidth - item.offsetWidth) / 2 });
+		if (!item || !scroller) return;
+		// Once the page is laid out for drawing, not in the middle of building it.
+		const frame = requestAnimationFrame(() => {
+			if (scroller.scrollWidth <= scroller.clientWidth) return;
+			scroller.scrollTo({ left: item.offsetLeft - (scroller.clientWidth - item.offsetWidth) / 2 });
+		});
+		return () => cancelAnimationFrame(frame);
 	});
 </script>
 

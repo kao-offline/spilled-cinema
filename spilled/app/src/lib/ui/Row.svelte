@@ -42,7 +42,10 @@
 	});
 	$effect(() => {
 		void cards;
-		if (!all) look();
+		if (all) return;
+		// Once the page is laid out for drawing, not in the middle of building it.
+		const frame = requestAnimationFrame(look);
+		return () => cancelAnimationFrame(frame);
 	});
 	const turn = (way: 1 | -1) =>
 		list?.scrollBy({ left: way * (list.clientWidth - 2 * px('space-2xl')), behavior: 'smooth' });

@@ -26,6 +26,9 @@ const CORE =
 const LISTS =
 	/[\\/]src[\\/]lib[\\/]ui[\\/](Choice|Field|Form|List|ListItem|MediaItem|Meter|Options|Panel|PictureChoice|Section|Shelf|Switch)\.svelte/;
 
+/** Home only needs these once someone opens a menu, downloads something or signs in with a passkey. */
+const LATER = /[\\/]src[\\/]lib[\\/](ui[\\/](Menu|MoreMenu|Sheet)\.svelte|auth[\\/]passkey\.ts|downloads\.svelte\.ts|remote[\\/]\w+)/;
+
 export default defineConfig(({ command }) => ({
 	// The glass lab is for development. `SPILLED_LAB=1` puts it into a build, to measure it.
 	define: { __LAB__: JSON.stringify(command === 'serve' || process.env.SPILLED_LAB === '1') },
@@ -54,7 +57,7 @@ export default defineConfig(({ command }) => ({
 								// its own version and reloads for ever.
 								{ name: 'payload', test: /[\\/]runtime[\\/]client[\\/]payload\.js|vite[\\/]preload-helper/, priority: 1 },
 								// What nearly every screen uses comes as one file instead of thirty tiny ones.
-								{ name: 'core', test: (id: string) => CORE.test(id) && !LISTS.test(id), minShareCount: 3 }
+								{ name: 'core', test: (id: string) => CORE.test(id) && !LISTS.test(id) && !LATER.test(id), minShareCount: 3 }
 							]
 						}
 					}

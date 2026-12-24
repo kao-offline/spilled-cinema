@@ -222,18 +222,28 @@ let scrolledAt = 0;
  */
 export function watchBrightness(element: HTMLElement, tell: Look['tell'], floats = false): () => void {
 	lookers.set(element, { tell, floats, words: false, until: 0 });
-	look([element]);
+	// All new pieces together, once the page they are on is laid out for drawing anyway.
+	if (!fresh.size) requestAnimationFrame(lookAtFresh);
+	fresh.add(element);
 	if (!timer) {
 		timer = setInterval(() => look(lookers.keys()), 120);
 		addEventListener('scroll', scrolled, { passive: true });
 	}
 	return () => {
 		lookers.delete(element);
+		fresh.delete(element);
 		if (lookers.size) return;
 		clearInterval(timer);
 		removeEventListener('scroll', scrolled);
 		timer = undefined;
 	};
+}
+
+const fresh = new Set<HTMLElement>();
+function lookAtFresh() {
+	const elements = [...fresh];
+	fresh.clear();
+	look(elements);
 }
 
 /** Words come quickly when someone flings the page, so don't wait for the next look. */
@@ -266,8 +276,6 @@ const hasWords = (element: Element) => {
 	return false;
 };
 
-/** Smaller than a line of text and than a short word, so none gets through. */
-const [ACROSS, DOWN] = [26, 13];
 /** How far around it words count already, as they are on their way. */
 const NEAR = 40;
 
@@ -275,17 +283,30 @@ const NEAR = 40;
 export function wordsUnder(glass: HTMLElement, box: DOMRect): boolean {
 	const top = Math.max(1, box.top - NEAR);
 	const bottom = Math.min(innerHeight - 1, box.bottom + NEAR);
-	const columns = Math.ceil(box.width / ACROSS);
-	const rows = Math.ceil((bottom - top) / DOWN);
-	for (let row = 0; row <= rows; row++) {
-		for (let column = 0; column <= columns; column++) {
-			const x = box.left + (column / columns) * box.width;
-			for (const element of document.elementsFromPoint(x, top + (row / rows) * (bottom - top))) {
-				if (glass.contains(element)) continue;
-				// Nothing shows through a picture.
-				if (isMedia(element)) break;
-				if (hasWords(element)) return true;
-			}
+	/** Only goes into what lies there, so most of the page is never looked at. */
+	const within = (parent: Element): boolean => {
+		for (let element = parent.firstElementChild; element; element = element.nextElementSibling) {
+			if (element === glass || element instanceof SVGElement) continue;
+			const b = element.getBoundingClientRect();
+			const [left, right] = [Math.max(b.left, box.left), Math.min(b.right, box.right)];
+			const [from, to] = [Math.max(b.top, top), Math.min(b.bottom, bottom)];
+			// What has no size of its own can still hold something that has.
+			const empty = b.width === 0 || b.height === 0;
+			if (!empty && (left >= right || from >= to)) continue;
+			if (!empty && hasWords(element) && isSeen(element, left, right, (from + to) / 2)) return true;
+			if (within(element)) return true;
+		}
+		return false;
+	};
+	return within(document.body);
+}
+
+/** Asks the browser, which is slow, so only where there are words. Nothing shows through a picture. */
+function isSeen(words: Element, left: number, right: number, y: number): boolean {
+	for (const part of [0.5, 0.05, 0.95]) {
+		for (const element of document.elementsFromPoint(left + (right - left) * part, y)) {
+			if (element === words) return true;
+			if (isMedia(element)) break;
 		}
 	}
 	return false;

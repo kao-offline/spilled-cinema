@@ -16,6 +16,9 @@
 	}
 	let { kind, sources = [], source, menuOpen = false, onmenu }: Props = $props();
 
+	/** It loads while the finger is still down. */
+	const soon = () => void import('./MoreMenu.svelte').catch(() => {});
+
 	/** One step back when there is one inside the app, else Home. */
 	function back(event: MouseEvent) {
 		if (event.metaKey || event.ctrlKey || event.shiftKey) return;
@@ -42,11 +45,11 @@
 					]}
 				/>
 			</span>
-			<span class="tv"><IconButton icon="ellipsis" label="More" size="bar" aria-expanded={menuOpen} onclick={onmenu} /></span>
+			<span class="tv"><IconButton icon="ellipsis" label="More" size="bar" aria-expanded={menuOpen} onclick={onmenu} onpointerdown={soon} /></span>
 		</div>
 	{:else}
 		<IconButton icon="arrow-left" label="Back" href="/" onclick={back as never} />
-		<IconButton icon="ellipsis" label="More" aria-expanded={menuOpen} onclick={onmenu} />
+		<IconButton icon="ellipsis" label="More" aria-expanded={menuOpen} onclick={onmenu} onpointerdown={soon} />
 	{/if}
 </header>
 

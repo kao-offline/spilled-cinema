@@ -37,6 +37,7 @@
 
 <!--
 	The size is text: Svelte writes a number again when it takes over the page, on every picture.
+	The address comes last: Safari starts loading at once when it isn't told `lazy` before it.
 	`crossorigin` lets glass read the picture, and has to be the same wherever it is loaded.
 -->
 {#if art}
@@ -44,15 +45,15 @@
 		{@attach imageFallback}
 		{@attach under}
 		{@attach untrack(() => arrives)}
-		crossorigin={art.src.startsWith('https:') ? 'anonymous' : undefined}
-		srcset={art.srcset}
-		sizes={art.srcset && sizes}
-		src={art.src}
+		{alt}
 		width={`${width}`}
 		height={`${height}`}
-		{alt}
+		decoding="async"
 		loading={priority ? 'eager' : 'lazy'}
 		fetchpriority={priority ? 'high' : undefined}
-		decoding="async"
+		crossorigin={art.src.startsWith('https:') ? 'anonymous' : undefined}
+		sizes={art.srcset && sizes}
+		srcset={art.srcset}
+		src={art.src}
 	/>
 {/if}

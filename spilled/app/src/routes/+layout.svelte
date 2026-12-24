@@ -14,11 +14,9 @@
 	import { Here } from '#lib/here.svelte.ts';
 	import { prefetchOnIntent } from '#lib/prefetch.ts';
 	import { getPref } from '#lib/prefs.ts';
-	import { arrowKey, focusPage, tvDock } from '#lib/remote/tv.svelte.ts';
 	import { settings } from '#lib/settings.svelte.ts';
 	import Dock from '#lib/ui/Dock.svelte';
 	import { pageMenu } from '#lib/ui/menu.svelte.ts';
-	import MoreMenu from '#lib/ui/MoreMenu.svelte';
 	import { DOCK, dockPlace, hasLogo, sourceTabs } from '#lib/ui/navigation.ts';
 	import Notice from '#lib/ui/Notice.svelte';
 	import TopBar from '#lib/ui/TopBar.svelte';
@@ -37,6 +35,16 @@
 	const sources = $derived(sourceTabs(data.providers?.data));
 
 	let menu = $state(false);
+	let MoreMenu = $state.raw<(typeof import('#lib/ui/MoreMenu.svelte'))['default']>();
+	const readyMenu = () => void import('#lib/ui/MoreMenu.svelte').then((m) => (MoreMenu = m.default), () => (menu = false));
+
+	/** What a remote does. Only a TV loads it. */
+	let tv = $state.raw<typeof import('#lib/remote/tv.svelte.ts')>();
+	async function toMain() {
+		if (!isTv() || watching) return;
+		tv ??= await import('#lib/remote/tv.svelte.ts');
+		tv.focusPage();
+	}
 
 	// Everywhere only what can be played shows, so the vault has to know what that is.
 	const here = new Here();
@@ -72,7 +80,7 @@
 		const stopGlass = quality.start();
 		markHydrated();
 		// The tests and the speed check wait for this.
-		performance.mark('spilled:ready');
+		void toMain().finally(() => performance.mark('spilled:ready'));
 		const cache = tabCache();
 		cache.tidy();
 
@@ -122,9 +130,8 @@
 				await pairScreen().catch(() => {});
 			});
 		}
-		const keys = (event: KeyboardEvent) => isTv() && !watching && arrowKey(event);
+		const keys = (event: KeyboardEvent) => isTv() && !watching && tv?.arrowKey(event);
 		addEventListener('keydown', keys);
-		if (isTv() && !watching) focusPage();
 		const stopPrefetch = prefetchOnIntent();
 		return () => {
 			stopGlass();
@@ -140,7 +147,7 @@
 	afterNavigate(({ shallow }) => {
 		menu = false;
 		if (shallow) return;
-		if (isTv() && !watching) focusPage();
+		void toMain();
 	});
 
 	// A new version is out. Switching screens is when a full load goes unnoticed, except
@@ -181,10 +188,13 @@
 		{sources}
 		source={going.startsWith('/source/') ? going : going === '/' ? '/' : undefined}
 		menuOpen={menu}
-		onmenu={() => (menu = true)}
+		onmenu={() => {
+			readyMenu();
+			menu = true;
+		}}
 	/>
-	{#if place}<Dock places={DOCK} current={dockPlace(going) ?? place} open={tvDock.open} />{/if}
-	{#if menu}
+	{#if place}<Dock places={DOCK} current={dockPlace(going) ?? place} open={tv?.tvDock.open ?? false} />{/if}
+	{#if menu && MoreMenu}
 		<MoreMenu items={pageMenu.items} sources={sources.slice(1)} {session} onclose={() => (menu = false)} />
 	{/if}
 {/if}

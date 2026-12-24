@@ -2,7 +2,6 @@
 	import { titleFromItem, itemHref, watched, watchHref } from '#lib/api/format.ts';
 	import type { LibraryItem } from '#lib/api/index.ts';
 	import { favor, notices } from '#lib/app.svelte.ts';
-	import { download } from '#lib/downloads.svelte.ts';
 	import { Here } from '#lib/here.svelte.ts';
 	import Actions, { type Action } from '#lib/ui/Actions.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -49,13 +48,15 @@
 		pressed: item.favorite ?? false,
 		onclick: () => favor(item)
 	});
+	const download = async (item: { provider: string; kind: 'movie'; slug: string }, title: string) =>
+		(await import('#lib/downloads.svelte.ts')).download(item, 'movie', title);
 	const heroActions = $derived.by((): Action[] => {
 		if (!saved) return [];
 		const { provider, slug, kind, title } = saved;
 		return [
 			heart(saved),
 			kind === 'movie' && provider && slug
-				? { icon: 'download', label: 'Download', onclick: () => void download({ provider, kind, slug }, 'movie', title) }
+				? { icon: 'download', label: 'Download', onclick: () => void download({ provider, kind, slug }, title) }
 				: { icon: 'info', label: 'Episodes', href: itemHref(saved) }
 		];
 	});

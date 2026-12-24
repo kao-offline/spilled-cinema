@@ -1,4 +1,4 @@
-import { DESKTOP_FROM, LENGTHS, RADII, type Size } from './theme.ts';
+import { DESKTOP_FROM, MOVED, type Size } from './theme.ts';
 
 /** `on` or `off` when the person chose, so the server can already send the right page. */
 export const TV_COOKIE = 'spilled_tv';
@@ -20,13 +20,9 @@ export const isTv = () => document.documentElement.dataset.size === 'tv';
 export const currentSize = (): Size =>
 	isTv() ? 'tv' : matchMedia(`(min-width: ${DESKTOP_FROM}px)`).matches ? 'desktop' : 'phone';
 
-type Numbers<T> = {
-	[K in keyof T]: T[K] extends number | readonly [number, number, number] ? K : never;
-}[keyof T];
-
 /** A distance of the theme in this screen's pixels, for what a script moves. */
-export function px(name: Numbers<typeof LENGTHS> | Numbers<typeof RADII>): number {
-	const value = { ...LENGTHS, ...RADII }[name] as number | readonly number[];
+export function px(name: keyof typeof MOVED): number {
+	const value = MOVED[name] as number | readonly number[];
 	const size = currentSize();
 	const pixels = typeof value === 'number' ? value : value[['phone', 'desktop', 'tv'].indexOf(size)]!;
 	return size === 'tv' ? (pixels * innerWidth) / 1920 : pixels;
