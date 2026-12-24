@@ -366,6 +366,8 @@ export async function importShow(
 
 export async function importProviderItem(input: Parameters<typeof importProviderModuleItem>[0]) {
   const show = await importProviderModuleItem(input);
+  // Never keep a part over the whole title.
+  if (input.scope) return show;
   await runtime.persistImportedShow(show.slug, show.title, show);
   return show;
 }

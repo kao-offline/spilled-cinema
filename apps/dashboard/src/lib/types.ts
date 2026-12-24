@@ -58,7 +58,17 @@ export type PersonCredit = {
   description?: string | null;
 };
 
+/** Which episodes an import looks up players for. Without it, all of them. */
+export type ImportScope = {
+  /** `false` lists the episodes only. */
+  players?: boolean;
+  seasonNumber?: number;
+  episodeCode?: string;
+};
+
 export type ImportedShow = {
+  /** Set when `scope` left episodes without players on purpose. */
+  playersPending?: boolean;
   slug: string;
   title: string;
   altTitle?: string | null;

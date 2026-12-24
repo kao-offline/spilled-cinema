@@ -1,5 +1,6 @@
-import type { ImportedShow, LibraryEpisode, PlayerAlias } from "../lib/types";
+import type { ImportedShow, ImportScope, LibraryEpisode, PlayerAlias } from "../lib/types";
 import { enrichArtwork } from "./artwork";
+import { inImportScope, NO_ARTWORK, seasonsInScope } from "./import-scope";
 import { searchExternalTitles, type ExternalTitleCandidate } from "./external-title-search";
 import {
   compareSearchScores,
@@ -368,7 +369,7 @@ async function buildBombujPlayer(
 ) {
   const isExternal = /primewire|byse|mixdrop|voe|embed|netu/i.test(providerDomain) &&
     !/multiembed|2embed|movies/i.test(providerDomain);
-  const isPremium = /vidlink|vidstream|vidsrc|multiembed|2embed|movies/i.test(providerDomain);
+  const isPremium = /vidlink|vidstream|vidsrc|videasy|vidapi|vidnest|multiembed|2embed|movies/i.test(providerDomain);
   const normalizedLink = normalizeBombujLink(rawLink, siteBaseUrl);
   const finalEmbed = normalizedLink
     ? await resolveBombujPlayerUrl(normalizedLink, sourcePageUrl, siteBaseUrl, headers)
@@ -393,14 +394,16 @@ async function buildBombujPlayer(
   };
 }
 
+const BOMBUJ_PLAYER_PAGES = /^(?:vidsrc|vidlink|videasy|vidapi|vidnest|vidstream|primewire|multiembed|2embed|moviesclub)$/i;
+
 function isLikelyBlockedProvider(provider: string) {
-  return /^(byse\.sx|mixdrop\.co|voe2\.sx)$/i.test(provider.trim());
+  return /^(byse\.sx|mixdrop\.co)$/i.test(provider.trim());
 }
 
-function providerScore(player: { provider: string; label: string }) {
-  const premium = player.label.includes("⭐") ? 100 : 0;
-  const blockedPenalty = isLikelyBlockedProvider(player.provider) ? -1000 : 0;
-  return premium + blockedPenalty;
+function providerScore(player: { provider: string }) {
+  // These are whole player pages, not files, so anything that gives a stream goes first.
+  if (BOMBUJ_PLAYER_PAGES.test(player.provider)) return -2000;
+  return isLikelyBlockedProvider(player.provider) ? -1000 : 0;
 }
 
 type BombujEpisodeSlug = {
@@ -450,6 +453,22 @@ function parseBombujEpisodeSlug(slug: string): BombujEpisodeSlug | null {
   return null;
 }
 
+/**
+ * Every server under the heading of its language. A name can hold a tag of its own,
+ * "voe.sx - <span>VIP</span>", so it must never be looked for past the end of its item.
+ */
+export function parseBombujServerRows(html: string) {
+  const [loose, ...groups] = html.split(/<div class="dropdownlink">/i);
+  return [loose, ...groups].flatMap((group, index) => {
+    const heading = index === 0 ? "" : group.split(/<\/div>/i)[0];
+    return [...group.matchAll(/<li[^>]*\blink="([^"]+)"[^>]*>([\s\S]*?)<\/li>/gi)].map((match) => ({
+      link: match[1],
+      label: stripTags(match[2].replace(/<span[\s\S]*?<\/span>/gi, "")).replace(/[\s-]+$/, "").toLowerCase(),
+      language: stripTags(heading),
+    }));
+  }).filter((row) => row.label);
+}
+
 async function extractBombujPlayersFromHtml(
   html: string,
   sourcePageUrl: string,
@@ -457,29 +476,14 @@ async function extractBombujPlayersFromHtml(
   headers: Record<string, string>,
   fallbackLanguage = "Unknown Lang",
 ) {
-  const players: LibraryEpisode["players"] = [];
-  let playerIndex = 0;
-
-  const addServer = async (rawLink: string, label: string, language: string) => {
-    const providerDomain = stripTags(label).trim().toLowerCase();
-    if (!rawLink || !providerDomain) {
-      return;
+  const rows: Array<{ link: string; label: string; language: string }> = [];
+  const addRows = (rowsHtml: string) => {
+    for (const row of parseBombujServerRows(rowsHtml)) {
+      const address = normalizeBombujLink(row.link, siteBaseUrl);
+      if (!rows.some((known) => normalizeBombujLink(known.link, siteBaseUrl) === address)) {
+        rows.push({ ...row, language: row.language || fallbackLanguage });
+      }
     }
-
-    const player = await buildBombujPlayer(
-      rawLink,
-      providerDomain,
-      language,
-      playerIndex,
-      sourcePageUrl,
-      siteBaseUrl,
-      headers,
-    );
-    if (!player) {
-      return;
-    }
-    players.push(player);
-    playerIndex++;
   };
 
   const dataMatch = html.match(/url:\s*'prehravace_ajax\.php'[\s\S]*?data:\s*({[\s\S]*?}),\s*success:/i);
@@ -495,67 +499,17 @@ async function extractBombujPlayersFromHtml(
       headers: { ...headers, "X-Requested-With": "XMLHttpRequest", Referer: sourcePageUrl },
     }).catch(() => "");
 
-    const languageBlocksArr = ajaxHtml.split(/<div class="dropdownlink">/gi).slice(1);
-    if (languageBlocksArr.length === 0) {
-      const servers = [...ajaxHtml.matchAll(/<li[^>]*link="([^"]+)"[^>]*>[\s\S]*?<a[^>]*>([^<]+)<\/a>/gi)];
-      for (const server of servers) {
-        await addServer(server[1], server[2], fallbackLanguage);
-      }
-    } else {
-      for (const block of languageBlocksArr) {
-        const langMatch = block.match(/<img[^>]+cflag[^>]*>([^<]+)/i);
-        const fallbackMatch = block.match(/^([\s\S]*?)<\/div>/i);
-        const language = langMatch
-          ? stripTags(langMatch[1]).trim()
-          : fallbackMatch
-            ? stripTags(fallbackMatch[1]).trim()
-            : fallbackLanguage;
-        const servers = [...block.matchAll(/<li[^>]*link="([^"]+)"[^>]*>[\s\S]*?<a[^>]*>([^<]+)<\/a>/gi)];
-        for (const server of servers) {
-          await addServer(server[1], server[2], language || fallbackLanguage);
-        }
-      }
-    }
+    addRows(ajaxHtml);
   }
+  // An episode has the same groups in the page itself.
+  addRows(html);
 
-  const directServers = [...html.matchAll(/<li[^>]*link="([^"]+)"[^>]*>[\s\S]*?<a[^>]*>([^<]+)<\/a>/gi)];
-  for (const server of directServers) {
-    const normalized = normalizeBombujLink(server[1], siteBaseUrl);
-    if (!players.some((player) => normalizeBombujLink(player.embedUrl, siteBaseUrl) === normalized)) {
-      await addServer(server[1], server[2], fallbackLanguage);
-    }
-  }
-
-  return players.sort((a, b) => providerScore(b) - providerScore(a));
-}
-
-async function removeUnavailableBombujAggregators(
-  players: LibraryEpisode["players"],
-  sourcePageUrl: string,
-) {
-  const aggregatorPattern = /^(?:vidsrc|vidlink|primewire|vidstream|multiembed|2embed|moviesclub)$/i;
-  const checks = await Promise.all(players.map(async (player) => {
-    if (!aggregatorPattern.test(player.provider ?? "")) {
-      return true;
-    }
-
-    try {
-      const { resolvePlaybackStream } = await import("./full-download");
-      const resolution = resolvePlaybackStream({
-        episodeId: `bombuj-preflight-${player.alias}`,
-        activePlayerAlias: player.alias,
-        players: [{ ...player, sourcePageUrl }],
-      }).then(() => true, () => false);
-      return await Promise.race([
-        resolution,
-        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 12_000)),
-      ]);
-    } catch {
-      return false;
-    }
-  }));
-
-  return players.filter((_player, index) => checks[index]);
+  const players = await Promise.all(rows.map((row, index) => (
+    buildBombujPlayer(row.link, row.label, row.language, index, sourcePageUrl, siteBaseUrl, headers)
+  )));
+  return players
+    .filter((player) => player !== null)
+    .sort((a, b) => providerScore(b) - providerScore(a));
 }
 
 function parseBombujSerialEpisodeList(html: string, seasonNumber: number) {
@@ -593,7 +547,7 @@ function parseBombujSerialEpisodeList(html: string, seasonNumber: number) {
   return results;
 }
 
-async function fetchBombujSerial(rawSlug: string): Promise<ImportedShow> {
+async function fetchBombujSerial(rawSlug: string, scope?: ImportScope): Promise<ImportedShow> {
   const serialPageUrl = `${SERIES_BASE_URL}/serial-${rawSlug}`;
   const headers = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0" };
   const html = await fetchText(serialPageUrl, { headers }).catch(() => "");
@@ -607,7 +561,7 @@ async function fetchBombujSerial(rawSlug: string): Promise<ImportedShow> {
   const description = stripTags(matchOne(html, /<div class="desc"[^>]*>([\s\S]*?)<\/div>/i) ?? "");
   let posterUrl = matchOne(html, /<meta property="og:image"\s*content="([^"]+)"/i) ?? null;
   const yearHint = title.match(/\b(19\d{2}|20\d{2})\b/)?.[1] ?? altTitle.match(/\b(19\d{2}|20\d{2})\b/)?.[1] ?? null;
-  const csfdMeta = await fetchCsfdMovieMeta(title, yearHint);
+  const csfdMeta = scope ? null : await fetchCsfdMovieMeta(title, yearHint);
 
   if (posterUrl) {
     if (posterUrl.startsWith("//")) {
@@ -625,7 +579,7 @@ async function fetchBombujSerial(rawSlug: string): Promise<ImportedShow> {
     throw new Error(`No Bombuj season lists found for "${rawSlug}".`);
   }
 
-  const episodesBySeason = await mapWithConcurrency(seasonNumbers, 3, async (seasonNumber) => {
+  const episodesBySeason = await mapWithConcurrency(seasonsInScope(seasonNumbers, scope), scope ? 6 : 3, async (seasonNumber) => {
     const listHtml = await fetchText(
       `${SERIES_BASE_URL}/epizody/ajax2.php?url=${encodeURIComponent(rawSlug)}&seria=${seasonNumber}`,
       { headers: { ...headers, Referer: serialPageUrl, "X-Requested-With": "XMLHttpRequest" } },
@@ -634,12 +588,13 @@ async function fetchBombujSerial(rawSlug: string): Promise<ImportedShow> {
   });
 
   const importedAt = Date.now();
-  const resolvedEpisodes = await mapWithConcurrency(episodesBySeason.flat(), 3, async (episode) => {
+  const resolvedEpisodes = await mapWithConcurrency(episodesBySeason.flat(), scope ? 12 : 3, async (episode) => {
+    const wanted = inImportScope(episode, scope);
     let players: LibraryEpisode["players"] = [];
     try {
-      const episodeHtml = await fetchText(episode.episodeUrl, {
+      const episodeHtml = wanted ? await fetchText(episode.episodeUrl, {
         headers: { ...headers, Referer: serialPageUrl },
-      }).catch(() => "");
+      }).catch(() => "") : "";
       if (episodeHtml) {
         players = await extractBombujPlayersFromHtml(episodeHtml, episode.episodeUrl, SERIES_BASE_URL, headers, episode.language);
       }
@@ -647,7 +602,7 @@ async function fetchBombujSerial(rawSlug: string): Promise<ImportedShow> {
       players = [];
     }
 
-    if (players.length === 0) {
+    if (wanted && players.length === 0) {
       players.push({
         alias: "bombuj-native" as PlayerAlias,
         provider: "bombuj-native",
@@ -670,7 +625,7 @@ async function fetchBombujSerial(rawSlug: string): Promise<ImportedShow> {
       episodeTitle: null,
       episodeUrl: episode.episodeUrl,
       players,
-      selectedPlayerAlias: players[0].alias,
+      selectedPlayerAlias: players[0]?.alias ?? "",
       importedAt,
     } satisfies LibraryEpisode;
   });
@@ -687,7 +642,7 @@ async function fetchBombujSerial(rawSlug: string): Promise<ImportedShow> {
   const yearWithRating = yearText
     ? `${yearText}${csfdMeta?.rating !== null && csfdMeta?.rating !== undefined ? ` - CSFD ${csfdMeta.rating}%` : ""}`
     : (csfdMeta?.rating !== null && csfdMeta?.rating !== undefined ? `CSFD ${csfdMeta.rating}%` : null);
-  const artwork = await enrichArtwork({
+  const artwork = scope ? NO_ARTWORK : await enrichArtwork({
     mediaType: "tv",
     title,
     altTitle: altTitle || null,
@@ -710,6 +665,7 @@ async function fetchBombujSerial(rawSlug: string): Promise<ImportedShow> {
     availableSeasons: [...new Set(resolvedEpisodes.map((episode) => episode.seasonNumber))].sort((a, b) => a - b),
     importedAt,
     mediaType: "serial",
+    ...(scope ? { playersPending: true } : {}),
     episodes: resolvedEpisodes,
   };
 }
@@ -718,7 +674,7 @@ async function fetchBombujSerial(rawSlug: string): Promise<ImportedShow> {
  * Basic Bombuj Extractor Skeleton 
  * NOTE: Bombuj leverages anti-bot mechanics. This initial scraper creates a skeleton implementation.
  */
-export async function fetchBombujMovie(slug: string, mediaType?: "movie" | "serial"): Promise<ImportedShow> {
+export async function fetchBombujMovie(slug: string, mediaType?: "movie" | "serial", scope?: ImportScope): Promise<ImportedShow> {
   const isDirectUrl = slug.startsWith("http");
   const episodePart = mediaType === "serial" ? parseBombujEpisodeSlug(slug) : null;
   const isSerial = mediaType === "serial" || slug.includes("serial") || Boolean(episodePart);
@@ -727,7 +683,7 @@ export async function fetchBombujMovie(slug: string, mediaType?: "movie" | "seri
     .replace(/^serial-/, "");
 
   if (isSerial && !episodePart && !isDirectUrl) {
-    return await fetchBombujSerial(rawSlug);
+    return await fetchBombujSerial(rawSlug, scope);
   }
 
   const siteBaseUrl = isSerial ? SERIES_BASE_URL : MOVIE_BASE_URL;
@@ -769,8 +725,7 @@ export async function fetchBombujMovie(slug: string, mediaType?: "movie" | "seri
       globalLanguage = stripTags(globalLangMatch[1]).trim() || "Unknown Lang";
   }
 
-  const extractedPlayers = await extractBombujPlayersFromHtml(html, movieUrl, siteBaseUrl, headers, globalLanguage);
-  const players = await removeUnavailableBombujAggregators(extractedPlayers, movieUrl);
+  const players: LibraryEpisode["players"] = await extractBombujPlayersFromHtml(html, movieUrl, siteBaseUrl, headers, globalLanguage);
 
   if (players.length === 0) {
       players.push({

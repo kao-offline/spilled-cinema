@@ -5,7 +5,10 @@ const path = require("node:path");
 
 const SERVER_PORT = "8787";
 const SERVER_ORIGIN = `http://127.0.0.1:${SERVER_PORT}`;
+const WEB_PORT = "8788";
+const WEB_ORIGIN = `http://127.0.0.1:${WEB_PORT}`;
 let serverProcess = null;
+let webProcess = null;
 let tray = null;
 let quitting = false;
 
@@ -49,9 +52,28 @@ async function serverIsReady() {
   }
 }
 
+async function webAppIsReady() {
+  try {
+    const response = await fetch(`${WEB_ORIGIN}/health/ready`, {
+      signal: AbortSignal.timeout(2_000),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 async function waitForServer() {
   for (let attempt = 0; attempt < 80; attempt += 1) {
     if (await serverIsReady()) return true;
+    await new Promise((resolvePromise) => setTimeout(resolvePromise, 250));
+  }
+  return false;
+}
+
+async function waitForWebApp() {
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    if (await webAppIsReady()) return true;
     await new Promise((resolvePromise) => setTimeout(resolvePromise, 250));
   }
   return false;
@@ -98,17 +120,65 @@ function startServer() {
   });
 }
 
+function startWebApp() {
+  if (webProcess) return;
+  const paths = ensureDirectories();
+  const entrypoint = path.join(app.getAppPath(), "server", "web", "server", "index.mjs");
+  const log = createWriteStream(path.join(paths.logs, "web-app.log"), { flags: "a" });
+  webProcess = spawn(process.execPath, [entrypoint], {
+    cwd: process.resourcesPath,
+    env: {
+      ...process.env,
+      ELECTRON_RUN_AS_NODE: "1",
+      NODE_ENV: "production",
+      HOST: "127.0.0.1",
+      PORT: WEB_PORT,
+      SPILLED_LEGACY_API_ORIGIN: SERVER_ORIGIN,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  webProcess.stdout.pipe(log, { end: false });
+  webProcess.stderr.pipe(log, { end: false });
+  webProcess.once("exit", (code) => {
+    webProcess = null;
+    if (!quitting) {
+      setTimeout(() => void ensureServer(false), Math.min(30_000, 1_000 + Math.abs(code ?? 1) * 1_000));
+    }
+  });
+  webProcess.once("error", (error) => {
+    log.write(`\n[web-host] ${error.stack || error.message}\n`);
+  });
+}
+
+async function setupIsRequired() {
+  try {
+    const response = await fetch(`${SERVER_ORIGIN}/api/node/setup/status`, {
+      signal: AbortSignal.timeout(2_000),
+    });
+    if (!response.ok) return false;
+    const status = await response.json();
+    return status?.setupRequired === true;
+  } catch {
+    return false;
+  }
+}
+
 async function ensureServer(openWizard) {
   if (!(await serverIsReady())) startServer();
-  const ready = await waitForServer();
+  if (!(await webAppIsReady())) startWebApp();
+  const [serverReady, webReady] = await Promise.all([waitForServer(), waitForWebApp()]);
+  const ready = serverReady && webReady;
   updateTrayMenu(ready);
   if (ready && openWizard) {
-    await shell.openExternal(`${SERVER_ORIGIN}/setup`);
+    await shell.openExternal(
+      (await setupIsRequired()) ? `${SERVER_ORIGIN}/setup` : WEB_ORIGIN
+    );
   }
   if (!ready && Notification.isSupported()) {
     new Notification({
-      title: "Spilled Server could not start",
-      body: "Open the tray menu to view the server logs.",
+      title: "Spilled Cinema could not start",
+      body: "Open the tray menu to view the logs.",
     }).show();
   }
   return ready;
@@ -121,11 +191,12 @@ function openLogs() {
 
 function updateTrayMenu(ready = false) {
   if (!tray) return;
-  tray.setToolTip(ready ? "Spilled Server — running" : "Spilled Server — starting");
+  tray.setToolTip(ready ? "Spilled Cinema — running" : "Spilled Cinema — starting");
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: ready ? "● Server running" : "○ Server starting", enabled: false },
+    { label: ready ? "● Spilled Cinema running" : "○ Spilled Cinema starting", enabled: false },
     { type: "separator" },
-    { label: "Open setup and settings", click: () => void shell.openExternal(`${SERVER_ORIGIN}/setup`) },
+    { label: "Open Spilled Cinema", click: () => void ensureServer(true) },
+    { label: "Open server setup and settings", click: () => void shell.openExternal(`${SERVER_ORIGIN}/setup`) },
     { label: "Check server health", click: () => void shell.openExternal(`${SERVER_ORIGIN}/v2/health/ready`) },
     { label: "Open logs", click: openLogs },
     { type: "separator" },
@@ -147,6 +218,8 @@ function updateTrayMenu(ready = false) {
       click: () => {
         serverProcess?.kill();
         serverProcess = null;
+        webProcess?.kill();
+        webProcess = null;
         setTimeout(() => void ensureServer(false), 500);
       },
     },
@@ -174,7 +247,7 @@ if (!app.requestSingleInstanceLock()) {
       args: ["background"],
     });
     tray = new Tray(path.join(__dirname, "icon.png"));
-    tray.on("double-click", () => void shell.openExternal(`${SERVER_ORIGIN}/setup`));
+    tray.on("double-click", () => void ensureServer(true));
     updateTrayMenu(false);
     await ensureServer(!process.argv.includes("background"));
   });
@@ -185,4 +258,6 @@ app.on("before-quit", () => {
   quitting = true;
   serverProcess?.kill();
   serverProcess = null;
+  webProcess?.kill();
+  webProcess = null;
 });

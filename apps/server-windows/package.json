@@ -1,12 +1,12 @@
 {
   "name": "@spilledcinema/server-windows",
   "private": true,
-  "version": "0.2.0-beta.41",
-  "description": "Headless Spilled Server host for Windows",
+  "version": "0.2.0-beta.42",
+  "description": "Self-hosted Spilled Cinema server and web app for Windows",
   "author": "Overload Studio",
   "main": "main.js",
   "scripts": {
-    "prepare:payload": "npm run build -w @spilledcinema/server && node ../../scripts/prepare-server-windows-payload.mjs",
+    "prepare:payload": "npm run build -w @spilledcinema/server && npm run build --prefix ../../spilled/app && node ../../scripts/prepare-server-windows-payload.mjs",
     "dist:windows": "npm run prepare:payload && electron-builder --win nsis",
     "pack:windows": "npm run prepare:payload && electron-builder --win --dir"
   },

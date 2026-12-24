@@ -5,7 +5,27 @@ Production node and managed gateway setup: [docs/node-v2-setup.md](docs/node-v2-
 How nodes are verified, version compatibility, and adding a new server:
 [docs/verification-system.md](docs/verification-system.md).
 
-SpilledCinema is now a monorepo, not a single `spilled-library` app.
+SpilledCinema is a monorepo. The rebuilt SvelteKit app in `spilled/app` is the
+main UI in this repository. The React/Vite app in `apps/dashboard` remains the
+legacy dashboard and current hosted deployment until a separately verified
+deployment migration is requested.
+
+## Main web app
+
+From the repository root, install the main UI dependencies and start it:
+
+```bash
+npm install
+npm run install:web
+npm run dev
+```
+
+Vite development uses fixture data by default. To connect to a compatible API,
+set `SPILLED_API_ORIGIN` before starting the app. Run `npm run check`,
+`npm test`, and `npm run build` from the root to validate or build the main UI.
+
+The old React/Vite dashboard remains available with `npm run dev:dashboard`.
+`npm run dev:legacy` starts it alongside the extractor workflow.
 
 ## Easiest Windows server setup
 
@@ -41,8 +61,10 @@ Details: [testing/ir-remote-prototype/README.md](testing/ir-remote-prototype/REA
 
 ## Structure
 
+- `spilled/app`
+  Main rebuilt SvelteKit UI and its standalone web server.
 - `apps/dashboard`
-  Main user-facing app.
+  Retained legacy React/Vite dashboard and existing Vercel deployment.
 - `apps/server`
   Local/server runtime, auth surface, discovery, relay control-plane integration.
 - `apps/server-windows`
@@ -53,7 +75,7 @@ Details: [testing/ir-remote-prototype/README.md](testing/ir-remote-prototype/REA
 - `apps/client/extension`
   Chrome extension bridge from the web app to a local runtime.
 - `apps/client/native`
-  Electron desktop shell that starts the local runtime and latest local dashboard.
+  Electron desktop shell that starts the local runtime and opens the legacy dashboard.
 - `apps/extractor`
   Extractor app and capture tooling.
 - `convex`
@@ -63,8 +85,12 @@ Details: [testing/ir-remote-prototype/README.md](testing/ir-remote-prototype/REA
 
 ## Local workflows
 
-- Dashboard only:
+- Main rebuilt UI:
+  `npm run dev`
+- Legacy dashboard only:
   `npm run dev:dashboard`
+- Legacy dashboard and extractor:
+  `npm run dev:legacy`
 - Local server runtime:
   `npm run start:server`
 - Native desktop app:
@@ -75,5 +101,5 @@ Details: [testing/ir-remote-prototype/README.md](testing/ir-remote-prototype/REA
 ## Notes
 
 - The native app is intended to be fully local by default.
-- The Chrome extension is intended to let the deployed dashboard talk to a local runtime without a public node URL.
+- The Chrome extension is intended to let the deployed legacy dashboard talk to a local runtime without a public node URL.
 - Convex is used as the control plane, not the heavy media execution plane.
