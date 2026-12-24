@@ -174,12 +174,24 @@ function playable(item: LegacyItem): boolean {
 	return item.availableNow === true && item.availability !== 'unavailable';
 }
 
+/** "The Riot - Revolta online seriál | bombuj" is the head of a web page. The names are in it. */
+export function namesIn(title: string): { title: string; altTitle?: string } {
+	const page = /^(.*?)\s+online\s+(?:seri[aá]l|film)\b.*$/i.exec(title);
+	if (!page) return { title };
+	const names = page[1]!;
+	// "Blade Runner 2099 - Blade Runner 2099", or a name with a dash of its own.
+	const parts = names.split(' - ');
+	if (parts.length % 2) return { title: names };
+	const [first, second] = [parts.slice(0, parts.length / 2), parts.slice(parts.length / 2)].map((some) => some.join(' - ').trim());
+	return first === second || !second ? { title: first! } : { title: first!, altTitle: second };
+}
+
 function mapSearchHit(item: LegacyItem) {
 	return {
 		provider: item.provider,
 		kind: kind(item.mediaType),
 		slug: item.importSlug || item.slug,
-		title: item.title,
+		...namesIn(item.title),
 		years: item.yearLabel || item.year || null,
 		poster: item.posterUrl || null,
 		playable: playable(item)
@@ -191,7 +203,7 @@ function mapFeedItem(item: LegacyItem) {
 		provider: item.provider,
 		kind: kind(item.mediaType),
 		slug: item.importSlug || item.slug,
-		title: item.title,
+		...namesIn(item.title),
 		image: item.posterUrl || null,
 		anime: item.anime ?? (item.genres?.length ? item.genres.some((genre) => /\banime\b/i.test(genre)) : undefined),
 		code: item.episode?.episodeCode || undefined,
@@ -284,6 +296,18 @@ function speaks(player: LegacyPlayer, wanted: string): boolean {
 	return audio !== undefined && spoken(player.language ?? '').audio === audio;
 }
 
+const WRITTEN: Record<string, string> = { cs: 'Czech', sk: 'Slovak', en: 'English' };
+/** Named after the language its source promises. One that promises two has the first. */
+function subtitlesOf(player: LegacyPlayer) {
+	if (!player.subtitlesUrl) return [];
+	const [lang] = spoken(player.language ?? '').subtitles;
+	return [{
+		label: (lang && WRITTEN[lang]) ?? 'Subtitles',
+		url: `/api/subtitle-proxy?url=${encodeURIComponent(player.subtitlesUrl)}`,
+		default: true
+	}];
+}
+
 function mapPlayers(players: LegacyPlayer[]) {
 	return players.map((player) => {
 		const host = hostOf(player);
@@ -294,9 +318,7 @@ function mapPlayers(players: LegacyPlayer[]) {
 			host,
 			hostLabel: hostLabelOf(player),
 			language: language(player.language),
-			subtitles: player.subtitlesUrl
-				? [{ label: 'Subtitles', url: `/api/subtitle-proxy?url=${encodeURIComponent(player.subtitlesUrl)}`, default: true }]
-				: []
+			subtitles: subtitlesOf(player)
 		};
 	});
 }
@@ -313,8 +335,8 @@ function mapTitle(provider: string, kindValue: string, show: LegacyShow, provide
 		providerLabel,
 		kind: kind(kindValue),
 		slug: show.slug,
-		title: show.title,
 		altTitle: show.altTitle,
+		...namesIn(show.title),
 		description: show.description,
 		years: show.years,
 		poster: show.posterUrl,
@@ -650,13 +672,7 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 							const item = language(player.language);
 							return [item.id, item] as const;
 						})).values()],
-						subtitles: selected.subtitlesUrl
-							? [{
-									label: 'Subtitles',
-									url: `/api/subtitle-proxy?url=${encodeURIComponent(selected.subtitlesUrl)}`,
-									default: true
-								}]
-							: []
+						subtitles: subtitlesOf(selected)
 					});
 				}
 				return failure;

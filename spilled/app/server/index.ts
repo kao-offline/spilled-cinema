@@ -9,7 +9,8 @@ import { connectMedia, loadMedia, type Core, type Service } from './media.ts';
 /**
  * The one process that serves pages and the API. Set `SPILLED_FIXTURES=1` for made-up
  * data, `SPILLED_API_ORIGIN` for a compatible API, or `SPILLED_LEGACY_API_ORIGIN` for the
- * existing Spilled Node server.
+ * existing Spilled Node server. With the last one, `TMDB_API_KEY` brings banners, logos and
+ * episode pictures, and `SPILLED_FILM_DATA_PATH` is the folder that keeps them and chosen artwork.
  *
  * In production only this folder, `build`, `spilled/core` and `spilled/media` are there, so nothing here
  * may import a package.
@@ -76,11 +77,28 @@ async function startCore() {
 export async function start({ port, host }: { port: number; host: string }) {
 	const { SPILLED_API_ORIGIN, SPILLED_FIXTURES, SPILLED_LEGACY_API_ORIGIN, SPILLED_ACCOUNT_API_ORIGIN } = process.env;
 	if (SPILLED_LEGACY_API_ORIGIN) {
-		let backend = (await import('./legacy-backend.ts')).legacyBackend(SPILLED_LEGACY_API_ORIGIN);
-		if (SPILLED_ACCOUNT_API_ORIGIN) {
-			backend = withAccounts(backend, (await import('./proxy.ts')).proxyTo(SPILLED_ACCOUNT_API_ORIGIN));
-		}
-		setBackend(backend);
+		const accounts = SPILLED_ACCOUNT_API_ORIGIN
+			? (await import('./proxy.ts')).proxyTo(SPILLED_ACCOUNT_API_ORIGIN)
+			: undefined;
+		const { withFilmData } = await import('./film-data.ts');
+		const { Tmdb } = await import('./tmdb.ts');
+		const { TMDB_API_KEY, SPILLED_FILM_DATA_PATH: folder } = process.env;
+		if (!TMDB_API_KEY) console.warn('TMDB_API_KEY is not set: no banners, logos or episode pictures.');
+		const films = withFilmData((await import('./legacy-backend.ts')).legacyBackend(SPILLED_LEGACY_API_ORIGIN), {
+			tmdb: TMDB_API_KEY ? new Tmdb(TMDB_API_KEY, { file: folder && `${folder}/tmdb.json` }) : undefined,
+			artworkFile: folder && `${folder}/artwork.json`,
+			async mayChoose(request, clientIp) {
+				if (!accounts) return true;
+				const headers = { cookie: request.headers.get('cookie') ?? '' };
+				const answer = await accounts.handle(new Request(new URL('/api/session', request.url), { headers }), clientIp);
+				return Boolean(answer?.ok && ((await answer.json()) as { account?: unknown }).account);
+			}
+		});
+		setBackend(accounts ? withAccounts(films, accounts) : films);
+		// So the first visitor doesn't wait for every picture of Home.
+		const warm = () => void films.handle(new Request('http://localhost/api/feeds'), '').catch(() => {});
+		warm();
+		setInterval(warm, 30 * 60_000).unref();
 	} else if (SPILLED_API_ORIGIN) setBackend((await import('./proxy.ts')).proxyTo(SPILLED_API_ORIGIN));
 	else if (SPILLED_FIXTURES) {
 		setBackend((await import('../fixtures/backend.ts')).fixtureBackend());
