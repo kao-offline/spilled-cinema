@@ -14,7 +14,7 @@ The development bridge and Windows installer changes are not in this release.
 Use a clean checkout of the web branch, with Node 22.21 or newer and `tar` on PATH:
 
 ```sh
-npm ci
+npm ci --workspaces=false
 npm run check
 npm test
 npm run build
@@ -22,7 +22,8 @@ npm run test:browser
 npm run package:release
 ```
 
-Run these commands in `spilled/app`. The archive, extracted package and SHA-256
+Run these commands in `spilled/app`; installation uses this app's lockfile.
+The archive, extracted package and SHA-256
 checksum appear under `release/`. No environment files, credentials, fixtures,
 local media or node_modules are copied into it. This command prepares files only.
 It rebuilds first so an old local build cannot be labelled with a newer commit.
