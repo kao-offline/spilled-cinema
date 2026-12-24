@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import { ApiError, request, type Fetch } from './request.ts';
 import * as disk from './persist.ts';
 
@@ -6,7 +7,8 @@ export class Query<T> {
 	readonly path: string;
 	data = $state.raw<T>();
 	error = $state.raw<ApiError>();
-	loading = $state(false);
+	#loading = false;
+	#changes = $state(0);
 	/** When `data` came from the server. 0 when it never did. */
 	at = 0;
 	/** How often a server that was still starting was asked again. */
@@ -20,6 +22,19 @@ export class Query<T> {
 	constructor(path: string) {
 		this.path = path;
 		this.ready = new Promise((resolve) => (this.#settle = resolve));
+	}
+
+	/** Whether an answer is on its way. */
+	get loading(): boolean {
+		void this.#changes;
+		return this.#loading;
+	}
+	set loading(value: boolean) {
+		if (value === this.#loading) return;
+		this.#loading = value;
+		// Pages read the cache in derived values, which may start a refresh but not change
+		// state: Svelte throws and the page stops. So whoever shows this hears of it just after.
+		queueMicrotask(() => this.#changes++);
 	}
 
 	set(data: T, at: number): void {
@@ -88,7 +103,9 @@ export class QueryCache {
 			}
 			if (this.#disk && options.persist) query.restored = this.#restore(query);
 		}
-		if (query.data === undefined || Date.now() - query.at >= (options.maxAge ?? 0)) {
+		// Untracked, or a derived value would ask again each time the answer changes.
+		const empty = untrack(() => query.data === undefined);
+		if (empty || Date.now() - query.at >= (options.maxAge ?? 0)) {
 			void this.refresh(query, options);
 		}
 		return query;
