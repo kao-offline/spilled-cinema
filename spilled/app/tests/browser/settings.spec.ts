@@ -60,3 +60,37 @@ test('an address inside the settings works by itself', async ({ page, world }) =
 	await page.getByRole('button', { name: 'Close' }).click();
 	await expect(page).toHaveURL('/');
 });
+
+test('Security, People and the server show what is in them', async ({ page, world }) => {
+	await world.signIn();
+	await open(page, '/account');
+	await page.getByRole('main').getByRole('link', { name: 'Settings' }).click();
+	const popup = page.getByRole('dialog', { name: 'Settings' });
+	const all = popup.getByRole('link', { name: 'All settings' });
+	const visit = async (name: string) => {
+		if (await all.isVisible()) await all.click();
+		await popup.getByRole('link', { name }).click();
+	};
+	// Twice: the second time what was asked before is refreshed.
+	for (let n = 0; n < 2; n++) {
+		await visit('Security');
+		await expect(popup.getByRole('button', { name: 'Add a passkey' })).toBeVisible();
+		await visit('People');
+		await expect(popup.getByRole('heading', { name: 'New account' })).toBeVisible();
+		await visit('Spilled Server');
+		await expect(popup.getByLabel('Name', { exact: true })).toBeVisible();
+	}
+});
+
+test('the audio language can be chosen, and is kept', async ({ page, world }, testInfo) => {
+	await world.signIn();
+	await open(page, '/settings/playback');
+	const audio = page.getByRole('button', { name: /^Audio/ });
+	await audio.click();
+	await page.waitForTimeout(400);
+	await page.screenshot({ path: testInfo.outputPath('audio.png') });
+	await page.getByRole('radiogroup', { name: 'Audio' }).getByRole('radio', { name: 'Czech' }).click();
+	await expect(audio).toContainText('Czech');
+	await page.reload();
+	await expect(audio).toContainText('Czech');
+});

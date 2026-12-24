@@ -16,7 +16,7 @@
 		icon?: IconName;
 		label: string;
 		note?: string;
-		options: { id: T; label: string; note?: string }[];
+		options: { id: T; label: string; note?: string | undefined; flag?: string | undefined }[];
 		selected: T;
 		onselect: (id: T) => void;
 		/** What it says instead of the chosen option. */
@@ -25,10 +25,11 @@
 	let { icon, label, note, options, selected, onselect, value }: Props = $props();
 	const inline = getContext<boolean | undefined>(INLINE);
 	let open = $state(false);
+	const flag = $derived(value ? undefined : options.find(({ id }) => id === selected)?.flag);
 	const shown = $derived(value ?? options.find(({ id }) => id === selected)?.label);
 </script>
 
-<ListItem {icon} {label} {note} value={shown} expanded={inline ? open : undefined} onclick={() => (open = !open)}>
+<ListItem {icon} {label} {note} {flag} value={shown} expanded={inline ? open : undefined} onclick={() => (open = !open)}>
 	{#if open && inline}
 		<div class="below" transition:unfold>
 			<div><Options {label} {options} {selected} {onselect} quiet /></div>

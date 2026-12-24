@@ -1,29 +1,33 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { spokenIn } from '#lib/languages.ts';
 	import { getPref, setPref } from '#lib/prefs.ts';
 	import { settings } from '#lib/settings.svelte.ts';
 	import Choice from '#lib/ui/Choice.svelte';
 	import ListItem from '#lib/ui/ListItem.svelte';
 	import Panel from '#lib/ui/Panel.svelte';
 
+	const LANGUAGES = [
+		{ id: 'cs', label: 'Czech', flag: 'cs' },
+		{ id: 'sk', label: 'Slovak', flag: 'sk' },
+		{ id: 'en', label: 'English', flag: 'en' }
+	];
 	const SUBTITLES = [
 		{ id: 'auto', label: 'Auto' },
 		{ id: 'off', label: 'Off' },
-		{ id: 'cs', label: 'Czech' },
-		{ id: 'en', label: 'English' },
-		{ id: 'sk', label: 'Slovak' }
+		...LANGUAGES
 	];
-	/** The language chosen last in the player. A title without it plays in its original one. */
-	let last = $state(false);
+	const AUDIO = [{ id: 'original', label: 'Original' }, ...LANGUAGES];
+	/** Also what was chosen last in the player. A title without it plays in its original one. */
+	let audio = $state('original');
 	let subtitles = $state('auto');
 	onMount(() => {
-		last = getPref('spilled-lang') !== null;
+		audio = AUDIO.find(({ id }) => id === spokenIn(getPref('spilled-lang')))?.id ?? 'original';
 		subtitles = getPref('spilled-subs') === 'off' ? 'off' : (getPref('spilled-subs-lang') ?? 'auto');
 	});
 	function chooseAudio(id: string) {
-		if (id !== 'original') return;
-		last = false;
-		setPref('spilled-lang', null);
+		audio = id;
+		setPref('spilled-lang', id === 'original' ? null : id);
 	}
 	function chooseSubtitles(id: string) {
 		subtitles = id;
@@ -36,11 +40,8 @@
 	<Choice
 		icon="languages"
 		label="Audio"
-		options={[
-			{ id: 'original', label: 'Original' },
-			...(last ? [{ id: 'last', label: 'As last time', note: 'What you chose in the player' }] : [])
-		]}
-		selected={last ? 'last' : 'original'}
+		options={AUDIO}
+		selected={audio}
 		onselect={chooseAudio}
 	/>
 	<Choice icon="captions" label="Subtitles" options={SUBTITLES} selected={subtitles} onselect={chooseSubtitles} />

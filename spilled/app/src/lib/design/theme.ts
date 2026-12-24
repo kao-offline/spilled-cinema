@@ -113,12 +113,12 @@ export const TYPE = {
 /** Sizes that scripts need too, to move things. Only these travel to the browser as numbers. */
 export const MOVED = {
 	'space-2xl': [32, 32, 48],
-	'dock-height': [68, 72, 96],
-	'dock-item': [69.2, 119.2, 240],
+	'dock-height': [68, 72, 84],
+	'dock-item': [69.2, 119.2, 84],
 	'dock-pad': [6, 6, 8],
 	/** After scrolling down. A TV doesn't. */
-	'dock-small-height': [56, 56, 96],
-	'dock-small-item': [52, 54, 240]
+	'dock-small-height': [56, 56, 84],
+	'dock-small-item': [52, 54, 84]
 } as const satisfies Record<string, Sized<number>>;
 
 /** Text here is CSS as it is, and may use the other names. */
@@ -183,9 +183,11 @@ export const LENGTHS = {
 	'tabs-pad': 5,
 
 	/* Dock */
-	'dock-edge': [12, 24, 60],
-	'dock-radius': ['var(--pill)', 'var(--pill)', 32],
-	'dock-icon': [22, 22, 42],
+	'dock-edge': [12, 24, 40],
+	'dock-radius': ['var(--pill)', 'var(--pill)', 50],
+	'dock-icon': [22, 22, 38],
+	/** A place in a TV's bar while the remote is in it, with its name. */
+	'dock-open': [0, 0, 300],
 	/** Between the icon and its name: beside it, and below it. */
 	'dock-label-gap': [0, 10, 18],
 	'dock-label-drop': [2, 0, 0],
@@ -236,7 +238,7 @@ export const LENGTHS = {
 	avatar: [76, 96, 144],
 
 	/* Sheets and fields */
-	'sheet-width': [354, 590, 860],
+	'sheet-width': [354, 460, 720],
 	'sheet-height': [640, 700, 860],
 	'sheet-pad': [18, 26, 40],
 	'command-width': [600, 640, 760],
@@ -246,8 +248,9 @@ export const LENGTHS = {
 	'popup-height': [760, 680, 880],
 	'popup-places': [0, 270, 430],
 	'popup-pad': [18, 28, 44],
-	'sheet-row': [44, 48, 76],
-	'sheet-row-gap': [9, 9, 8],
+	'sheet-row': [44, 42, 64],
+	'sheet-row-gap': [2, 2, 4],
+	'flag-width': [24, 24, 36],
 	'menu-row': [52, 52, 82],
 	'field-height': [60, 60, 92],
 	'field-pad': [18, 20, 32],
@@ -322,6 +325,7 @@ export const RADII = {
 	'still-radius': [14, 14, 22],
 	'panel-radius': [20, 28, 40],
 	'option-radius': [14, 16, 24],
+	'flag-radius': [3, 3, 5],
 	'sheet-radius': [28, 32, 48],
 	'field-radius': [22, 24, 36],
 	'search-radius': [29, 38, 52]

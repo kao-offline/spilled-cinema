@@ -16,6 +16,7 @@
 	import { getPref } from '#lib/prefs.ts';
 	import { settings } from '#lib/settings.svelte.ts';
 	import Dock from '#lib/ui/Dock.svelte';
+	import type { IconName } from '#lib/ui/icons.ts';
 	import { pageMenu } from '#lib/ui/menu.svelte.ts';
 	import { DOCK, dockPlace, hasLogo, sourceTabs } from '#lib/ui/navigation.ts';
 	import Notice from '#lib/ui/Notice.svelte';
@@ -54,8 +55,10 @@
 	/** What a remote does. Only a TV loads it. */
 	let tv = $state.raw<typeof import('#lib/remote/tv.svelte.ts')>();
 	async function toMain() {
-		if (!isTv() || watching) return;
+		if (!isTv()) return;
+		// Also for the player, where Home has to work.
 		tv ??= await import('#lib/remote/tv.svelte.ts');
+		if (watching) return;
 		tv.focusPage();
 	}
 
@@ -154,7 +157,14 @@
 				searchOpen = !searchOpen;
 				return;
 			}
-			if (isTv() && !watching) tv?.arrowKey(event);
+			if (!isTv()) return;
+			tv?.remoteKey(event, {
+				watching,
+				menu: () => {
+					readyMenu();
+					menu = true;
+				}
+			});
 		};
 		addEventListener('keydown', keys);
 		const stopPrefetch = prefetchOnIntent();
@@ -220,7 +230,14 @@
 			menu = true;
 		}}
 	/>
-	{#if place}<Dock places={DOCK} current={dockPlace(going) ?? place} open={tv?.tvDock.open ?? false} />{/if}
+	{#if place}
+		<Dock
+			places={DOCK}
+			sources={sources.slice(1, 6).map(({ id, label, icon }) => ({ href: id, label, icon: icon as IconName }))}
+			current={settings.tv && going.startsWith('/source/') ? going : (dockPlace(going) ?? place)}
+			open={tv?.tvDock.open ?? false}
+		/>
+	{/if}
 	{#if menu && MoreMenu}
 		<MoreMenu items={pageMenu.items} sources={sources.slice(1)} {session} onclose={() => (menu = false)} />
 	{/if}

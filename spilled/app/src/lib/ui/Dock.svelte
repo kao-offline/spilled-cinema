@@ -10,12 +10,20 @@
 	import { Slide } from './slide.svelte.ts';
 
 	/** The main places. It gets out of the way while the page scrolls down. */
-	let { places, current, open = $bindable(false) }: {
+	let { places, sources = [], current, open = $bindable(false) }: {
 		places: Place[];
+		/** Only a TV shows them here. Elsewhere they are at the top. */
+		sources?: Place[];
 		current: string | undefined;
 		/** Whether a TV remote is currently using the navigation. */
 		open?: boolean;
 	} = $props();
+
+	const all = $derived([
+		...places.slice(0, -1).map((place) => ({ ...place, source: false })),
+		...sources.map((place) => ({ ...place, source: true })),
+		...places.slice(-1).map((place) => ({ ...place, source: false }))
+	]);
 
 	const slide = new Slide();
 	let dock = $state<HTMLElement>();
@@ -63,7 +71,9 @@
 				const { left, width } = link.getBoundingClientRect();
 				return Math.abs(event.clientX - left - width / 2);
 			};
-			const links = [...element.querySelectorAll<HTMLElement>('a')].sort((a, b) => away(a) - away(b));
+			const links = [...element.querySelectorAll<HTMLElement>('a')]
+				.filter((link) => link.getClientRects().length)
+				.sort((a, b) => away(a) - away(b));
 			pressed = links[0] && { id: event.pointerId, x: event.clientX, y: event.clientY, link: links[0] };
 		};
 		const up = (event: PointerEvent) => {
@@ -125,11 +135,11 @@
 	<Glass as="nav" aria-label="Main" radius="var(--dock-radius)" bind:this={glass} highlight={LOOK.highlight} floats pressable>
 		<div class={['places', { moving: slide.moving }]} bind:this={box}>
 			{#if slide.moving}<Droplet highlight={LOOK.highlight} bind:this={slide.view} />{/if}
-			{#each places as { href, label, icon } (href)}
+			{#each all as { href, label, icon, source } (href)}
 				<a
 					{href}
 					bind:this={items[href]}
-					class={{ chosen: href === current }}
+					class={{ chosen: href === current, source }}
 					aria-current={href === current ? 'page' : undefined}
 				>
 					<Icon name={icon} />
@@ -198,12 +208,34 @@
 			background: var(--hover);
 		}
 	}
-	/* A TV remote moves vertically through a persistent rail on the left. */
+	.source {
+		display: none;
+	}
+	/*
+	 * A TV has a slim bar on the left. While the remote is in it, it opens over the page and
+	 * shows the names, so the page itself keeps the whole screen.
+	 */
 	:global([data-size='tv']) .dock {
 		top: 50%;
 		bottom: auto;
 		left: var(--dock-edge);
 		transform: translateY(-50%);
+	}
+	:global([data-size='tv']) .dock::before {
+		content: '';
+		position: absolute;
+		z-index: -1;
+		top: -100vh;
+		bottom: -100vh;
+		left: calc(-1 * var(--dock-edge));
+		width: calc(2.4 * var(--dock-open));
+		background: linear-gradient(to right, var(--page) 35%, transparent);
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity var(--time-quick);
+	}
+	:global([data-size='tv']) .dock:focus-within::before {
+		opacity: 0.9;
 	}
 	:global([data-size='tv']) .dock .places {
 		flex-direction: column;
@@ -216,16 +248,25 @@
 		border-radius: var(--dock-radius) !important;
 	}
 	:global([data-size='tv']) a {
+		display: flex;
 		justify-content: start;
 		height: var(--dock-height);
 		width: var(--dock-item);
-		padding-inline: var(--space-l);
+		padding-left: calc((var(--dock-item) - var(--dock-icon)) / 2);
+		transition: width var(--time-quick) var(--time-ease);
+	}
+	:global([data-size='tv']) .dock:focus-within a {
+		width: var(--dock-open);
 	}
 	:global([data-size='tv']) span {
-		max-width: 100%;
+		max-width: none;
 		max-height: none;
 		margin-left: var(--dock-label-gap);
 		margin-top: 0;
+		opacity: 0;
+		transition: opacity var(--time-quick);
+	}
+	:global([data-size='tv']) .dock:focus-within span {
 		opacity: 1;
 	}
 </style>

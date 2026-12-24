@@ -54,6 +54,72 @@ test('every place in the dock can be used with a remote', async ({ page, world }
 	}
 });
 
+test('the sources are in the bar, and it opens over the page', async ({ page, world }, testInfo) => {
+	await world.signIn();
+	await page.request.post('/api/fixture/provider-tabs', { data: {} });
+	await open(page, '/');
+	const dock = page.getByRole('navigation', { name: 'Main' });
+	const first = page.locator('[data-up-next] a').first();
+	await expect(first).toBeFocused();
+	const [rail, card] = [(await dock.boundingBox())!, (await first.boundingBox())!];
+	expect(rail.width).toBeLessThan(120);
+	await page.keyboard.press('ArrowLeft');
+	await expect.poll(async () => (await dock.boundingBox())!.width).toBeGreaterThan(280);
+	// The page stays where it is.
+	expect((await first.boundingBox())!.x).toBe(card.x);
+	for (let n = 0; n < 4; n++) await page.keyboard.press('ArrowDown');
+	const source = dock.getByRole('link', { name: 'SvetSerialu' });
+	await expect(source).toBeFocused();
+	await page.waitForTimeout(400);
+	await page.screenshot({ path: testInfo.outputPath('tv-bar.png') });
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(/\/source\/svetserialu/);
+	await expect(source).toHaveAttribute('aria-current', 'page');
+	await expect(page.getByRole('main').locator(':focus')).toHaveCount(1);
+	await page.waitForTimeout(400);
+	await page.screenshot({ path: testInfo.outputPath('tv-source.png') });
+});
+
+test('every button of an infrared remote does something', async ({ page, world }, testInfo) => {
+	await world.signIn();
+	await open(page, '/');
+	const dock = page.getByRole('navigation', { name: 'Main' });
+	await expect(page.locator('[data-up-next] a').first()).toBeFocused();
+	// Menu opens, and closes again. So does Back.
+	const menu = page.getByRole('dialog', { name: 'More' });
+	for (const close of ['c', 'Escape']) {
+		await page.keyboard.press('c');
+		await expect(menu).toBeVisible();
+		await page.keyboard.press(close);
+		await expect(menu).toHaveCount(0);
+	}
+	// Back goes one page back. On Home it leads to the bar, and out of it again.
+	await dock.getByRole('link', { name: 'Vault' }).click();
+	await expect(page).toHaveURL('/library');
+	await page.keyboard.press('Escape');
+	await expect(page).toHaveURL('/');
+	await expect(page.getByRole('main').locator(':focus')).toHaveCount(1);
+	await page.keyboard.press('Escape');
+	await expect(dock.locator(':focus')).toHaveCount(1);
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('main').locator(':focus')).toHaveCount(1);
+	// The focus is never lost for good.
+	await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+	await page.keyboard.press('ArrowDown');
+	await expect(page.getByRole('main').locator(':focus')).toHaveCount(1);
+	// Home leads home from anywhere, also out of the player.
+	await open(page, `${WATCH}/s01e01`);
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 30_000 }).toBeGreaterThan(0.5);
+	await page.keyboard.press('c');
+	await expect(page.getByRole('dialog', { name: 'Audio and subtitles' })).toBeVisible();
+	await page.waitForTimeout(500);
+	await page.screenshot({ path: testInfo.outputPath('tv-audio.png') });
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await page.keyboard.press('Home');
+	await expect(page).toHaveURL('/');
+});
+
 test('a sheet takes the focus and gives it back', async ({ page, world }) => {
 	await world.signIn();
 	await open(page, SHOW);
@@ -113,13 +179,19 @@ test.describe('switched on from the settings', () => {
 		const rail = async () => (await dock.boundingBox())!;
 		await expect.poll(async () => (await rail()).height > (await rail()).width).toBe(true);
 		expect((await rail()).x + (await rail()).width).toBeLessThan(400);
-		// Every place and its label fits inside.
+		// Slim until the remote is in it. Then every place and its name fits inside.
+		expect((await rail()).width).toBeLessThan(120);
+		await dock.getByRole('link', { name: 'Home' }).focus();
+		await expect.poll(async () => (await rail()).width).toBeGreaterThan(280);
 		const box = await rail();
 		for (const link of await dock.getByRole('link').all()) {
 			const item = (await link.boundingBox())!;
 			expect(item.y).toBeGreaterThanOrEqual(box.y);
 			expect(item.y + item.height).toBeLessThanOrEqual(box.y + box.height + 1);
-			expect(await link.locator('span.type-dock').evaluate((e) => [e.scrollWidth <= e.clientWidth, getComputedStyle(e).opacity])).toEqual([true, '1']);
+			const name = link.locator('span.type-dock');
+			await expect(name).toHaveCSS('opacity', '1');
+			const end = (await name.boundingBox())!;
+			expect(end.x + end.width).toBeLessThan(box.x + box.width);
 		}
 		await page.screenshot({ path: testInfo.outputPath('tv-switched.png') });
 	});

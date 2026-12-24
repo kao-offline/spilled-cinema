@@ -1,10 +1,11 @@
 <script lang="ts" generics="T extends string">
+	import Flag from './Flag.svelte';
 	import Icon from './Icon.svelte';
 
 	/** Choices under each other in a sheet, one of them chosen. */
 	interface Props {
 		label: string;
-		options: { id: T; label: string; note?: string }[];
+		options: { id: T; label: string; note?: string | undefined; flag?: string | undefined }[];
 		selected: T | undefined;
 		onselect: (id: T) => void;
 		/** The sheet's title already says what they are. */
@@ -12,6 +13,8 @@
 	}
 	let { label, options, selected, onselect, quiet = false }: Props = $props();
 	const id = $props.id();
+	/** Once one has a flag, all names start at the same place. */
+	const flags = $derived(options.some((option) => option.flag));
 
 	/** Up and down go through them, as in any list of choices. */
 	function key(event: KeyboardEvent) {
@@ -31,8 +34,9 @@
 	<h3 class={['type-meta', 'text-soft', { unseen: quiet }]} {id}>{label}</h3>
 	{#each options as option (option.id)}
 		<button type="button" role="radio" aria-checked={option.id === selected} onclick={() => onselect(option.id)}>
-			<span class="type-body">{option.label}</span>
-			{#if option.note}<span class="type-small text-soft">{option.note}</span>{/if}
+			{#if flags}<Flag id={option.flag} />{/if}
+			<span class="type-label name">{option.label}</span>
+			{#if option.note}<span class="type-small text-soft note">{option.note}</span>{/if}
 			{#if option.id === selected}<span class="check"><Icon name="check" small /></span>{/if}
 		</button>
 	{/each}
@@ -67,7 +71,21 @@
 			background: var(--hover);
 		}
 	}
+	.name,
+	.note {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.name {
+		flex: none;
+		max-width: 70%;
+	}
+	.note {
+		min-width: 0;
+	}
 	.check {
+		flex: none;
 		margin-left: auto;
 	}
 </style>

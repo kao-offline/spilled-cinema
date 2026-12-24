@@ -6,6 +6,7 @@
 	import { favor, keep } from '#lib/app.svelte.ts';
 	import { download } from '#lib/downloads.svelte.ts';
 	import { Here } from '#lib/here.svelte.ts';
+	import { audioLine, audioOption, spokenIn } from '#lib/languages.ts';
 	import { subtitleChoices } from '#lib/player/subtitles.ts';
 	import { getPref, setPref } from '#lib/prefs.ts';
 	import Actions, { type Action } from '#lib/ui/Actions.svelte';
@@ -77,7 +78,7 @@
 			: undefined
 	);
 	const languages = $derived(languagesRead?.data?.episodes);
-	const spoken = (episode: Episode) => (languages?.[episode.code] ?? []).map((l) => l.label).join(', ');
+	const spoken = (episode: Episode) => [...new Set((languages?.[episode.code] ?? []).map(audioLine))].join(', ');
 
 	const name = (episode: Episode) => `${episode.number}. ${episode.title ?? `Episode ${episode.number}`}`;
 	function about(episode: Episode) {
@@ -104,6 +105,11 @@
 	onMount(() => {
 		audio = getPref('spilled-lang') ?? '';
 		subtitles = getPref('spilled-subs') === 'off' ? 'off' : (getPref('spilled-subs-lang') ?? '');
+	});
+	/** The choice, also when it was made for a title whose source words it differently. */
+	const heard = $derived.by(() => {
+		const lang = spokenIn(audio);
+		return spokenHere.find((l) => l.id === audio) ?? (lang ? spokenHere.find((l) => spokenIn(l.label) === lang) : undefined);
 	});
 	const chooseAudio = (lang: string) => {
 		audio = lang;
@@ -259,9 +265,8 @@
 				<Choice
 					icon="languages"
 					label="Audio"
-					options={[{ id: '', label: 'Original' }, ...spokenHere]}
-					selected={audio}
-					value={audio && !spokenHere.some((l) => l.id === audio) ? 'Original' : undefined}
+					options={[{ id: '', label: 'Original' }, ...spokenHere.map(audioOption)]}
+					selected={heard?.id ?? ''}
 					onselect={chooseAudio}
 				/>
 				<Choice
@@ -270,7 +275,7 @@
 					options={[
 						{ id: '', label: 'Auto' },
 						{ id: 'off', label: 'Off' },
-						...written.map((lang) => ({ id: lang, label: SUBTITLES[lang] ?? lang }))
+						...written.map((lang) => ({ id: lang, label: SUBTITLES[lang] ?? lang, flag: lang }))
 					]}
 					selected={subtitles}
 					value={SUBTITLES[subtitles]}
@@ -281,7 +286,7 @@
 					label="Source"
 					options={[
 						{ id: '', label: 'Auto' },
-						...(players ?? []).map((p) => ({ id: p.id, label: p.hostLabel, note: p.language.label }))
+						...(players ?? []).map((p) => ({ ...audioOption(p.language), id: p.id, label: p.hostLabel }))
 					]}
 					selected={source}
 					onselect={(chosen) => (source = chosen)}

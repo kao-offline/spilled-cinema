@@ -11,6 +11,8 @@
 	import Options from '../ui/Options.svelte';
 	import PageState from '../ui/PageState.svelte';
 	import Sheet from '../ui/Sheet.svelte';
+	import type { Language } from '../api/types.ts';
+	import { audioOption } from '../languages.ts';
 	import type { PlayerControls } from './Player.svelte';
 	import Timeline from './Timeline.svelte';
 	import UpNext from './UpNext.svelte';
@@ -59,15 +61,21 @@
 		await tick();
 		if (!focused()) root?.querySelector<HTMLElement>('.play button')?.focus({ preventScroll: true });
 	}
-	/** While nothing shows, left and right jump. Then they go from button to button. */
+	/** How often a held button has repeated. The longer, the further it jumps. */
+	let held = 0;
+	/** While nothing shows, left and right jump, and go on jumping. Then they go from button to button. */
 	function arrow(direction: Direction): void {
 		const sideways = direction === 'left' || direction === 'right';
-		const jump = () => engine.seekBy(direction === 'left' ? -10 : 10);
+		const far = held < 5 ? 10 : held < 15 ? 30 : 60;
+		const jump = () => engine.seekBy(direction === 'left' ? -far : far);
 		const at = focused();
 		if (sheet) return void moveFocus(direction, root);
 		if (!shown || !at) {
-			if (sideways) jump();
-			return void focusControls();
+			if (!sideways) return void focusControls();
+			jump();
+			wake();
+			// On the line, where the next press jumps again.
+			return void tick().then(() => root?.querySelector<HTMLElement>('.timeline input')?.focus({ preventScroll: true }));
 		}
 		wake();
 		if (sideways && at.matches('input')) jump();
@@ -79,6 +87,16 @@
 		const key = (event: KeyboardEvent) => {
 			wake();
 			if (!isTv()) return;
+			held = event.repeat ? held + 1 : 0;
+			// Menu, on an infrared remote.
+			if (event.key === 'ContextMenu' || event.key.toLowerCase() === 'c') {
+				event.preventDefault();
+				event.stopPropagation();
+				if (!event.repeat) sheet = sheet ? undefined : 'languages';
+				return;
+			}
+			// Held down it would play and pause in turns.
+			if (event.key === 'Enter' && event.repeat) return event.preventDefault();
 			const direction = keys[event.key as keyof typeof keys];
 			const ok = event.key === 'Enter' && !focused();
 			if (!direction && !ok) return;
@@ -123,11 +141,16 @@
 
 	// ----------------------------------------------------------------------- choices
 
+	/** A source in few words: its flag, and what is special about it. */
+	function about(language: Language, failed: boolean) {
+		const { flag, note } = audioOption(language);
+		return { flag, note: failed ? "Didn't work here" : note };
+	}
 	const SPEEDS = ['0.5', '0.75', '1', '1.25', '1.5', '2'].map((id) => ({ id, label: `${id}×` }));
 	const audio = $derived(
 		now.languages.length > 1 || !now.audioTracks.length
-			? now.languages.map(({ id, label }) => ({ id, label }))
-			: now.audioTracks.map(({ id, label }) => ({ id: `${id}`, label }))
+			? now.languages.map(audioOption)
+			: now.audioTracks.map(({ id, label }) => audioOption({ id: `${id}`, label }))
 	);
 	const byTrack = $derived(now.languages.length <= 1 && now.audioTracks.length > 0);
 	const options = $derived.by((): Action[] => [
@@ -238,7 +261,7 @@
 			{/if}
 			<Options
 				label="Subtitles"
-				options={[{ id: '', label: 'Off' }, ...now.subtitles.map(({ id, label }) => ({ id, label }))]}
+				options={[{ id: '', label: 'Off' }, ...now.subtitles.map(({ id, label, lang }) => ({ id, label, flag: lang }))]}
 				selected={now.subtitle ?? ''}
 				onselect={(id) => engine.chooseSubtitle(id || null)}
 			/>
@@ -260,7 +283,7 @@
 						...now.players.map((p) => ({
 							id: p.id,
 							label: p.hostLabel,
-							note: now.failed.includes(p.id) ? "Didn't work here" : p.language.label
+							...about(p.language, now.failed.includes(p.id))
 						}))
 					]}
 					selected={now.auto ? '' : now.current?.id}

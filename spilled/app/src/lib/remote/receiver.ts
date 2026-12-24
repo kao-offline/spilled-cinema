@@ -3,7 +3,7 @@ import { actions, type RemoteSession } from '../api/index.ts';
 import { getPref, setPref } from '../prefs.ts';
 import { isTv } from '../design/size.ts';
 import { moveFocus, type Direction } from './spatial.ts';
-import { hideDock, step, tvDock } from './tv.svelte.ts';
+import { goBack, step } from './tv.svelte.ts';
 
 /** What a phone or infrared remote can ask for. */
 export type RemoteAction =
@@ -36,7 +36,7 @@ export function runRemoteAction(action: RemoteAction): void {
 	if (targets.some((target) => target(action))) return;
 	if (DIRECTIONS.includes(action)) (isTv() ? step : moveFocus)(action as Direction);
 	else if (action === 'confirm') (document.activeElement as HTMLElement | null)?.click();
-	else if (action === 'back') tvDock.open ? hideDock() : history.back();
+	else if (action === 'back') isTv() ? goBack() : history.back();
 	else if (action === 'home') void goto('/');
 }
 

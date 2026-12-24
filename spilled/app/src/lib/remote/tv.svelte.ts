@@ -1,4 +1,5 @@
 import { moveFocus, type Direction } from './spatial.ts';
+import { goto } from '$app/navigation';
 import { px } from '../design/size.ts';
 
 /** Focus state for the TV's persistent left navigation. */
@@ -30,22 +31,29 @@ export function hideDock(): void {
 }
 
 /** What an arrow of a remote does on a TV. */
-export function step(direction: Direction): boolean {
+export function step(direction: Direction, held = false): boolean {
 	const now = document.activeElement as HTMLElement | null;
-	if (document.querySelector('[aria-modal="true"]')) return moveFocus(direction);
+	if (dialog()) return moveFocus(direction, document, held);
 	if (dock()?.contains(now)) {
-		if (direction === 'up' || direction === 'down') return moveFocus(direction, dock()!);
+		if (direction === 'up' || direction === 'down') return moveFocus(direction, dock()!, held);
 		if (direction === 'right') hideDock();
 		return true;
 	}
 	const main = document.querySelector('main');
 	if (direction === 'left' && main?.contains(now)) {
 		const edge = main.getBoundingClientRect().left + parseFloat(getComputedStyle(main).paddingLeft);
-		if (now && now.getBoundingClientRect().left <= edge + px('dock-pad')) return show(now);
-		if (moveFocus(direction, main)) return true;
+		if (now && now.getBoundingClientRect().left <= edge + px('dock-pad')) return held || show(now);
+		if (moveFocus(direction, main, held)) return true;
+		// Held down, a row stops at its start.
+		if (held) return true;
 		return show(now ?? undefined);
 	}
-	if (!moveFocus(direction)) return false;
+	// What had the focus is gone: start again at the main thing of the page.
+	if (!now || now === document.body) {
+		focusPage();
+		return true;
+	}
+	if (!moveFocus(direction, document, held)) return false;
 	if (dock()?.contains(document.activeElement)) {
 		tvDock.from = now ?? undefined;
 		tvDock.open = true;
@@ -60,14 +68,61 @@ const ARROWS: Record<string, Direction> = {
 	ArrowRight: 'right'
 };
 
-/** Arrow keys move the focus. The player and fields use some of them for themselves. */
-export function arrowKey(event: KeyboardEvent): void {
+const dialog = () => document.querySelector<HTMLElement>('[aria-modal="true"]');
+
+/** One step back: out of what is open, then to the last page, and from Home to the bar. */
+export function goBack(): void {
+	const open = dialog();
+	// It knows how to close itself, wherever the focus went.
+	if (open) return void open.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+	if (dock()?.contains(document.activeElement)) return hideDock();
+	if (location.pathname === '/') return void show((document.activeElement as HTMLElement | null) ?? undefined);
+	if (history.length > 1 && history.state) history.back();
+	else void goto('/', { replace: true });
+}
+
+/** Holding a button repeats it, but no faster than someone can follow. */
+const HOLD = 90;
+let last = 0;
+
+/**
+ * Every button of a remote, on any page. An infrared receiver such as the one in an Argon case
+ * sends them as keys: arrows, Enter for OK, Escape for Back, Home, and C for Menu.
+ */
+export function remoteKey(event: KeyboardEvent, on: { watching: boolean; menu(): void }): void {
+	if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+	const field = (event.target as HTMLElement).closest?.('input:not([type="range"]), textarea, select');
+	const take = () => event.preventDefault();
+	if (event.key === 'Home' || event.key === 'BrowserHome') {
+		take();
+		if (!event.repeat) void goto('/');
+		return;
+	}
+	// The player has the others.
+	if (on.watching) return;
 	const direction = ARROWS[event.key];
-	if (!direction || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
-	const field = (event.target as HTMLElement).closest?.('input, textarea, select');
-	if (field && (direction === 'left' || direction === 'right')) return;
-	event.preventDefault();
-	step(direction);
+	if (direction) {
+		if (field && (direction === 'left' || direction === 'right')) return;
+		take();
+		if (event.repeat && event.timeStamp - last < HOLD) return;
+		last = event.timeStamp;
+		step(direction, event.repeat);
+	} else if (event.key === 'Escape' || event.key === 'GoBack') {
+		take();
+		if (!event.repeat) goBack();
+	} else if (event.key === 'ContextMenu' || (event.key.toLowerCase() === 'c' && !field)) {
+		take();
+		if (event.repeat) return;
+		if (dialog()) goBack();
+		else on.menu();
+	} else if (event.key === 'Enter') {
+		// Held down it would press what comes next too.
+		if (event.repeat) take();
+		else if (!document.activeElement || document.activeElement === document.body) {
+			take();
+			focusPage();
+		}
+	}
 }
 
 const best = (main: Element) =>

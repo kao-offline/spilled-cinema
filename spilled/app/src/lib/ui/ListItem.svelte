@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import Flag from './Flag.svelte';
 	import Icon from './Icon.svelte';
 	import type { IconName } from './icons.ts';
 	import Switch from './Switch.svelte';
@@ -9,6 +10,8 @@
 		icon?: IconName | undefined;
 		label: string;
 		value?: string | undefined;
+		/** The flag of a language, before the value. */
+		flag?: string | undefined;
 		note?: string | undefined;
 		href?: string | undefined;
 		onclick?: (() => void) | undefined;
@@ -23,7 +26,7 @@
 		/** A sheet it opens. */
 		children?: Snippet;
 	}
-	let { icon, label, value, note, href, onclick, checked, onchange, expanded, busy = false, beside, children }: Props = $props();
+	let { icon, label, value, flag, note, href, onclick, checked, onchange, expanded, busy = false, beside, children }: Props = $props();
 	const isSwitch = $derived(checked !== undefined);
 	const leads = $derived(Boolean(href || onclick) && !isSwitch);
 </script>
@@ -34,6 +37,7 @@
 		<span class="type-label">{label}</span>
 		{#if note}<span class="type-small text-soft">{note}</span>{/if}
 	</span>
+	{#if flag}<Flag id={flag} />{/if}
 	{#if value}<span class="value type-small text-soft">{value}</span>{/if}
 	{#if isSwitch}<Switch on={checked!} />{/if}
 	{#if leads}

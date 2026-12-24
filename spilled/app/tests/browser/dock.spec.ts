@@ -16,9 +16,8 @@ test('the small dock answers the first tap, also when the finger slips', async (
 
 	const shrink = async () => {
 		await open(page, '/');
-		const wide = (await dock.boundingBox())!.width;
 		await drag([200, 650], [0, -400]);
-		await expect.poll(async () => (await dock.boundingBox())!.width).toBeLessThan(wide - 40);
+		await expect.poll(async () => (await dock.boundingBox())!.width).toBeLessThan(300);
 		const { x, y, width, height } = (await vault.boundingBox())!;
 		return [x + width / 2, y + height / 2] as [number, number];
 	};
@@ -33,9 +32,12 @@ test('the small dock answers the first tap, also when the finger slips', async (
 
 	// Pulling away takes it back, and the page stays where it was.
 	const at = await shrink();
-	const before = await page.evaluate(() => scrollY);
+	// The page may still glide from the swipe.
+	const top = () => page.evaluate(() => scrollY);
+	let before = -1;
+	await expect.poll(async () => { const now = await top(); const still = now === before; before = now; return still; }, { intervals: [300] }).toBe(true);
 	await drag(at, [0, -200]);
 	await page.waitForTimeout(700);
 	await expect(page).toHaveURL('/');
-	expect(await page.evaluate(() => scrollY)).toBe(before);
+	expect(await top()).toBe(before);
 });

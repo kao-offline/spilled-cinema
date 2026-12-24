@@ -171,6 +171,8 @@ export class PlayerEngine {
 	/** The viewer asked for this language, so don't fall back to another. */
 	#strict = false;
 	#lang: string | null = null;
+	/** The next stream is in the language someone just picked. */
+	#chose = false;
 	#source: string | undefined;
 	/** Where the next stream starts. */
 	#at = 0;
@@ -362,7 +364,9 @@ export class PlayerEngine {
 		this.#wantsPlay = !paused;
 
 		this.#lang = play.language.id || this.#lang;
-		if (this.#lang && !this.#item?.single) this.#memory.set('lang', this.#lang);
+		// Only what someone chose. A film that exists in one language says nothing about the next.
+		if (this.#chose && this.#lang && !this.#item?.single) this.#memory.set('lang', this.#lang);
+		this.#chose = false;
 		this.#set({
 			phase: 'loading',
 			message: '',
@@ -452,6 +456,7 @@ export class PlayerEngine {
 	chooseLanguage(id: string): void {
 		if (id === this.#state.language && this.#stream) return;
 		this.#lang = id;
+		this.#chose = true;
 		this.#strict = true;
 		this.#skipHosts = [];
 		this.#source = undefined;

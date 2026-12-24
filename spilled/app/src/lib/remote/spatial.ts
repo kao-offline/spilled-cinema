@@ -33,7 +33,7 @@ export function nearest(from: Box, boxes: readonly Box[], direction: Direction):
 }
 
 /** Moves focus the way an arrow key on a TV remote should. */
-export function moveFocus(direction: Direction, root: ParentNode = document): boolean {
+export function moveFocus(direction: Direction, root: ParentNode = document, held = false): boolean {
 	// An open dialog keeps the focus.
 	const scope = document.querySelector('[aria-modal="true"]') ?? root;
 	const all = [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
@@ -54,6 +54,7 @@ export function moveFocus(direction: Direction, root: ParentNode = document): bo
 	if (!next) return false;
 	next.focus({ preventScroll: true });
 	// In the middle, so what is above and below shows too.
-	next.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+	// While a button is held, a smooth scroll would never catch up.
+	next.scrollIntoView({ block: 'center', inline: 'center', behavior: held ? 'instant' : 'smooth' });
 	return true;
 }
