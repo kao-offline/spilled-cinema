@@ -25,6 +25,7 @@ npm run package:release
 Run these commands in `spilled/app`. The archive, extracted package and SHA-256
 checksum appear under `release/`. No environment files, credentials, fixtures,
 local media or node_modules are copied into it. This command prepares files only.
+It rebuilds first so an old local build cannot be labelled with a newer commit.
 
 ## Run the extracted package
 
