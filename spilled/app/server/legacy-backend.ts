@@ -420,7 +420,9 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 			return Response.json(list.map((module) => ({
 				id: module.moduleId,
 				label: module.displayName,
-				playable: module.capabilities.import && module.capabilities.player,
+				// These sources cannot enumerate their complete playable catalogue. Omitting
+				// the flag keeps /watchable from treating a recent feed as that catalogue.
+				...(module.capabilities.import && module.capabilities.player ? {} : { playable: false }),
 				feeds: module.capabilities.feeds.map((feed) => ({ id: feed.feedId, title: feed.title }))
 			})));
 		}
@@ -487,16 +489,24 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 			const query = url.searchParams.get('q')?.trim() ?? '';
 			if (query.length < 2) return Response.json([]);
 			const provider = url.searchParams.get('provider');
-			const answer = provider
-				? await requestLegacy('/api/provider-search', 'POST', request, { moduleId: provider, query })
-				: await requestLegacy('/api/search', 'POST', request, { query });
-			if (!answer.response.ok) return Response.json(answer.data, { status: answer.response.status });
-			return Response.json(
-				array(object(answer.data).results)
-					.map(asLegacyItem)
-					.filter(playable)
-					.map(mapSearchHit)
+			const search = async (moduleId: string) => {
+				const answer = await requestLegacy('/api/provider-search', 'POST', request, { moduleId, query });
+				if (!answer.response.ok) {
+					throw new Error(`Legacy search ${moduleId} failed (${answer.response.status}).`);
+				}
+				return array(object(answer.data).results).map(asLegacyItem).filter(playable).map(mapSearchHit);
+			};
+			if (provider) return Response.json(await search(provider));
+			// Legacy /api/search uses a different, availability-free result shape.
+			// Query the provider APIs so global search applies the same playable filter.
+			const list = (await modules(request)).filter((module) =>
+				module.capabilities.search && module.capabilities.import && module.capabilities.player
 			);
+			const answers = await Promise.allSettled(list.map((module) => search(module.moduleId)));
+			const results = answers.flatMap((answer) => answer.status === 'fulfilled' ? [answer.value] : []);
+			const failure = answers.find((answer) => answer.status === 'rejected');
+			if (!results.length && failure?.status === 'rejected') throw failure.reason;
+			return Response.json(results.flat());
 		}
 
 		const languagesMatch = path.match(

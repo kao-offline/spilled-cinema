@@ -25,7 +25,7 @@ function fakeLegacyServer() {
 				}]
 			});
 		}
-		if (url.pathname === '/api/search') {
+		if (url.pathname === '/api/provider-search') {
 			return Response.json({
 				results: [
 					{
@@ -141,7 +141,6 @@ describe('legacy backend compatibility', () => {
 		expect(await providers?.json()).toEqual([{
 			id: 'svetserialu',
 			label: 'SvetSerialu',
-			playable: true,
 			feeds: [{ id: 'new-episodes', title: 'New episodes' }]
 		}]);
 
@@ -168,6 +167,10 @@ describe('legacy backend compatibility', () => {
 		});
 
 		const search = await backend.handle(new Request('http://rewrite.local/api/search?q=show'), '127.0.0.1');
+		expect(calls.some((call) => call.path === '/api/search')).toBe(false);
+		expect(calls.find((call) => call.path === '/api/provider-search')?.body).toMatchObject({
+			moduleId: 'svetserialu', query: 'show'
+		});
 		expect(await search?.json()).toEqual([{
 			provider: 'svetserialu',
 			kind: 'series',
