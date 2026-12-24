@@ -35,7 +35,7 @@ export type Entry = {
 export type Snapshot = { videos: Video[]; byId: Map<string, Video>; entries: Map<string, Entry> };
 
 /** `media` keeps an empty namespace, so ids match the Rust server's. */
-export type Root = { namespace: "" | "vault"; path: string };
+export type Root = { namespace: "" | "vault"; path: string; optional?: boolean | undefined };
 
 export function fileId(namespace: Root["namespace"], path: string): string {
   return sha256(namespace ? `${namespace}:${path.replaceAll("\\", "/")}` : path);
@@ -46,6 +46,8 @@ export const entryKey = (kind: Kind, slug: string) => `${kind}/${slug}`;
 export class Library {
   #roots: Root[];
   #snapshot: Snapshot | undefined;
+  #unreadable = false;
+  #seenRoots = new Set<Root>();
   #known = new Map<string, number>();
   #timer: NodeJS.Timeout | undefined;
   #interval: number;
@@ -60,9 +62,19 @@ export class Library {
     this.#onChange = onChange;
   }
 
-  /** Undefined until the folders were read once. */
+  /** Available after a complete scan, while the folders remain readable. */
   get current(): Snapshot | undefined {
-    return this.#snapshot;
+    return this.#unreadable ? undefined : this.#snapshot;
+  }
+
+  get status(): "ready" | "indexing" | "unreadable" {
+    if (this.#unreadable) return "unreadable";
+    return this.#snapshot ? "ready" : "indexing";
+  }
+
+  /** Wait for a scan already in progress, without scheduling another pass. */
+  get pending(): Promise<void> | undefined {
+    return this.#running;
   }
 
   /** Reads the folders again. Resolves once what is on disk now is known. */
@@ -91,13 +103,21 @@ export class Library {
       this.#again = false;
       const known = new Map<string, number>();
       const videos: Video[] = [];
-      for (const root of this.#roots) await this.#walk(root, root.path, known, videos);
+      try {
+        for (const root of this.#roots) await this.#walk(root, root.path, known, videos);
+      } catch (error) {
+        if (!this.#closed && !this.#unreadable) console.warn("Could not read the library folders.", error);
+        this.#unreadable = true;
+        continue;
+      }
       if (this.#closed) return;
       this.#known = known;
+      const recovered = this.#unreadable;
+      this.#unreadable = false;
       const order = new Map(videos.map((v) => [v, v.title.toLowerCase()]));
       const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
       videos.sort((a, b) => compare(order.get(a)!, order.get(b)!) || compare(a.id, b.id));
-      if (this.#snapshot && same(this.#snapshot.videos, videos)) continue;
+      if (!recovered && this.#snapshot && same(this.#snapshot.videos, videos)) continue;
       if (this.#snapshot?.videos.length !== videos.length) console.log(`Your files: ${videos.length} videos.`);
       this.#snapshot = { videos, byId: new Map(videos.map((v) => [v.id, v])), entries: group(videos) };
       this.#onChange(this.#snapshot);
@@ -108,9 +128,12 @@ export class Library {
     let items: Dirent[];
     try {
       items = await fs.readdir(folder, { withFileTypes: true });
-    } catch {
-      return; // Not there, or not ours to read.
+    } catch (error) {
+      // The default legacy vault may never have existed on a fresh install.
+      if (folder === root.path && root.optional && !this.#seenRoots.has(root) && isMissing(error)) return;
+      throw error;
     }
+    if (folder === root.path) this.#seenRoots.add(root);
     const captions = new Map<string, Captions[]>();
     const stems = new Set<string>();
     const found: { name: string; stem: string }[] = [];
@@ -144,7 +167,10 @@ export class Library {
       const path = join(folder, name);
       let added = this.#known.get(path);
       if (added === undefined) {
-        const stat = await fs.stat(path).catch(() => null);
+        const stat = await fs.stat(path).catch((error: unknown) => {
+          if (isMissing(error)) return null; // Removed between listing and stat.
+          throw error;
+        });
         if (!stat) continue;
         added = Math.round(stat.mtimeMs);
       }
@@ -163,6 +189,10 @@ export class Library {
       if (item.isDirectory()) await this.#walk(root, join(folder, item.name), known, out);
     }
   }
+}
+
+function isMissing(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
 }
 
 function same(a: Video[], b: Video[]): boolean {

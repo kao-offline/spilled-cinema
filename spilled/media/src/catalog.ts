@@ -94,11 +94,14 @@ export class Catalog {
     if (!this.#tmdb.enabled) return undefined;
     const id = entry.tmdbId ?? (await this.#tmdb.find(entry.kind, [entry.title], entry.year));
     if (!id) return undefined;
-    const known = { id, meta: await this.#tmdb.meta(entry.kind, id) };
     const key = entryKey(entry.kind, entry.slug);
     const before = this.#known.get(key);
+    if (before?.id !== id) {
+      this.#known.set(key, { id, meta: null });
+      this.#index();
+    }
+    const known = { id, meta: await this.#tmdb.meta(entry.kind, id) };
     this.#known.set(key, known);
-    if (before?.id !== id) this.#index();
     return known;
   }
 
@@ -137,7 +140,6 @@ export class Catalog {
     if (provider === "library") {
       const ref: Ref = { provider, kind, slug };
       if (!mine) throw notAvailable("This title isn't in your files.");
-      if (!this.#library()) throw new HttpError(503, "The library is indexing.");
       this.#entry(ref);
       return ref;
     }
@@ -361,7 +363,8 @@ export class Catalog {
     const start = (page - 1) * PAGE;
     const items = entries.slice(start, start + PAGE).map((entry): FeedItem => {
       const { provider, kind, slug, title, poster, years } = this.#result(entry);
-      return { provider, kind, slug, title, image: poster, note: years };
+      const tmdbId = entry.tmdbId ?? this.#known.get(entryKey(kind, slug))?.id;
+      return { provider, kind, slug, title, tmdbId, image: poster, note: years };
     });
     return { items, next: start + PAGE < entries.length ? page + 1 : null };
   }

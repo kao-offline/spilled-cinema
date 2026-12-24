@@ -4,10 +4,12 @@
 export class HttpError extends Error {
   readonly status: number;
   readonly code: string | undefined;
-  constructor(status: number, message: string, code?: string) {
+  readonly retryAfter: number | undefined;
+  constructor(status: number, message: string, code?: string, retryAfter?: number) {
     super(message);
     this.status = status;
     this.code = code;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -27,7 +29,9 @@ export function json(value: unknown, { status = 200, maxAge }: { status?: number
 
 export function errorResponse(error: unknown): Response {
   if (error instanceof HttpError) {
-    return json({ error: error.message, ...(error.code && { code: error.code }) }, { status: error.status });
+    const response = json({ error: error.message, ...(error.code && { code: error.code }) }, { status: error.status });
+    if (error.retryAfter !== undefined) response.headers.set("retry-after", String(error.retryAfter));
+    return response;
   }
   console.error(error);
   return json({ error: "Something went wrong on the server." }, { status: 500 });

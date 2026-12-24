@@ -108,6 +108,7 @@ export type FeedItem = {
   kind: Kind;
   slug: string;
   title: string;
+  tmdbId?: number | undefined;
   image?: string | undefined;
   code?: string | undefined;
   note?: string | undefined;

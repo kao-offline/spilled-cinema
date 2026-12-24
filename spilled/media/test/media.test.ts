@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, promises as fs, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -192,6 +192,7 @@ test("search, rows, people and matches", async (t) => {
 
   const [row] = await get("/api/feeds");
   assert.deepEqual(row.items.map((i: { slug: string }) => i.slug), ["heat-1995", "dark"], "newest first");
+  assert.deepEqual(row.items.map((i: { tmdbId?: number }) => i.tmdbId), [949, 70523]);
   const [library] = await get("/api/providers");
   const [feed] = library.feeds;
   assert.equal(feed.title, row.title);
@@ -316,9 +317,88 @@ test("notices new and removed files", async (t) => {
   assert.deepEqual(titles, [["Dark - S01E01", false], ["Dark - S01E10", false], ["Heat (1995) 1080p", false], ["New One (2020)", true]]);
 });
 
+test("waits for the first scan and distinguishes indexing from a missing file", async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "spilled-indexing-"));
+  const root = join(folder, "media");
+  mkdirSync(root);
+  writeFileSync(join(root, "Heat (1995) {tmdb-949}.mp4"), "");
+  writeFileSync(join(root, "Unknown.mp4"), "");
+  let release!: () => void;
+  const scan = new Promise<void>((resolve) => { release = resolve; });
+  const readdir = fs.readdir;
+  t.mock.method(fs, "readdir", async (...args: Parameters<typeof readdir>) => {
+    if (args[0] === root) await scan;
+    return readdir(...args);
+  });
+  const { fetch } = network();
+  const media = createMedia({ dataPath: join(folder, "data"), mediaRoot: root, tmdb: { token: "t" }, fetch, indexWaitMs: 100 });
+  t.after(async () => {
+    release();
+    await media.close();
+    rmSync(folder, { recursive: true, force: true });
+  });
+  const send = async (path: string, ctx = MEMBER) => (await media.handle(new Request(`http://localhost${path}`), ctx))!;
+  const paths = [
+    "/api/library", "/api/feeds", "/api/feeds/library/recent", "/api/discover", "/api/search?q=heat",
+    "/api/titles/tmdb/movie/949", "/api/titles/tmdb/movie/949/movie/play", "/api/titles/library/movie/heat-1995",
+  ];
+  await Promise.all(paths.map(async (path) => {
+    const response = await send(path);
+    assert.equal(response.status, 503, path);
+    assert.equal(response.headers.get("retry-after"), "1");
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal((await response.json()).code, "library_indexing");
+  }));
+  assert.deepEqual(await (await send("/api/feeds", GUEST)).json(), []);
+  const play = send("/api/titles/tmdb/movie/949/movie/play");
+  release();
+  assert.match((await (await play).json()).stream, /^\/media\//);
+  const [{ items }] = await (await send("/api/feeds")).json();
+  assert.equal(items.find((i: { slug: string }) => i.slug === "heat-1995").tmdbId, 949);
+  assert.ok(!Object.hasOwn(items.find((i: { slug: string }) => i.slug === "unknown"), "tmdbId"));
+  const missing = await send("/api/titles/library/movie/gone");
+  assert.equal(missing.status, 404);
+  assert.equal((await missing.json()).code, "not_available");
+});
+
+test("an unreadable folder does not publish an empty or partial library", async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "spilled-unreadable-"));
+  const root = join(folder, "media");
+  const vault = join(folder, "vault");
+  mkdirSync(root);
+  writeFileSync(join(root, "Heat (1995).mp4"), "");
+  writeFileSync(vault, "not a directory");
+  t.mock.method(console, "warn", () => {});
+  const media = createMedia({ dataPath: join(folder, "data"), mediaRoot: root, vaultPath: vault });
+  t.after(async () => {
+    await media.close();
+    rmSync(folder, { recursive: true, force: true });
+  });
+  const send = async (path: string) => (await media.handle(new Request(`http://localhost${path}`), MEMBER))!;
+  const assertUnreadable = async (path: string) => {
+    const response = await send(path);
+    assert.equal(response.status, 503, path);
+    assert.equal(response.headers.get("retry-after"), "60");
+    assert.equal((await response.json()).code, "library_unreadable");
+  };
+  await assertUnreadable("/api/feeds");
+  await assertUnreadable("/api/titles/library/movie/heat-1995/movie/play");
+  await assertUnreadable("/health/ready");
+  rmSync(vault);
+  mkdirSync(vault);
+  await media.refresh();
+  assert.equal((await send("/health/ready")).status, 200);
+  assert.equal((await send("/api/library")).status, 200);
+  rmSync(vault, { recursive: true });
+  await media.refresh();
+  await assertUnreadable("/api/library");
+});
+
 test("reads its settings from the environment", () => {
   const options = optionsFromEnv({ SPILLED_MEDIA_ROOT: "/films", TMDB_API_KEY: " k ", SPILLED_IMAGE_HOSTS: "a.example, b.example" });
   assert.deepEqual([options.mediaRoot, options.vaultPath, options.dataPath, options.tmdb?.key, options.indexIntervalMs], ["/films", "downloads", "data", "k", 60_000]);
   assert.deepEqual(options.imageHosts, ["a.example", "b.example"]);
+  assert.equal(options.allowMissingVault, true);
+  assert.equal(optionsFromEnv({ SPILLED_VAULT_PATH: "/vault" }).allowMissingVault, false);
   assert.throws(() => optionsFromEnv({ SPILLED_INDEX_INTERVAL_SECS: "0.5" }));
 });

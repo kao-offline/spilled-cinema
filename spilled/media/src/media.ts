@@ -1,6 +1,7 @@
 /** The media service: which address does what. */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { ArtworkStore } from "./artwork.ts";
 import { Cache } from "./cache.ts";
 import { Catalog, LABELS } from "./catalog.ts";
@@ -33,6 +34,7 @@ const UNDER = ["/api/tmdb/", "/api/person/", "/api/artwork/", "/api/titles/", "/
 const isMine = (path: string) =>
   EXACT.has(path) || UNDER.some((p) => path.startsWith(p)) || /^\/api\/(feeds|downloads)(\/|$)/.test(path);
 const RECENT_FEED = { id: "recent", title: "Recently added" };
+const INDEX_WAIT_MS = 1500;
 
 export function createMedia(options: MediaOptions): Media {
   mkdirSync(options.dataPath, { recursive: true });
@@ -43,17 +45,32 @@ export function createMedia(options: MediaOptions): Media {
   const images = new Images(cache, fetch, options.imageHosts);
   const roots: Root[] = [];
   if (options.mediaRoot) roots.push({ namespace: "", path: options.mediaRoot });
-  if (options.vaultPath) roots.push({ namespace: "vault", path: options.vaultPath });
+  if (options.vaultPath) roots.push({ namespace: "vault", path: options.vaultPath, optional: options.allowMissingVault });
   const library = new Library(roots, options.indexIntervalMs, () => void catalog.warm().catch(console.error));
   const catalog = new Catalog(() => library.current, tmdb, new ArtworkStore(options.dataPath));
 
-  const snapshot = () => {
-    if (!library.current) throw new HttpError(503, "The library is indexing.");
-    return library.current;
-  };
+  const libraryError = () =>
+    library.status === "unreadable"
+      ? new HttpError(503, "A library folder could not be read.", "library_unreadable", Math.ceil((options.indexIntervalMs ?? 60_000) / 1000))
+      : new HttpError(503, "The library is indexing.", "library_indexing", 1);
 
-  function sendFile(request: Request, [id = "", part, ...rest]: string[], track: string | null) {
-    const video = snapshot().byId.get(id);
+  async function snapshot(signal: AbortSignal) {
+    if (library.current) return library.current;
+    const pending = library.pending;
+    if (pending) {
+      const timer = new AbortController();
+      try {
+        await Promise.race([pending, delay(options.indexWaitMs ?? INDEX_WAIT_MS, undefined, { signal: AbortSignal.any([signal, timer.signal]) })]);
+      } finally {
+        timer.abort();
+      }
+    }
+    if (!library.current) throw libraryError();
+    return library.current;
+  }
+
+  async function sendFile(request: Request, [id = "", part, ...rest]: string[], track: string | null) {
+    const video = (await snapshot(request.signal)).byId.get(id);
     if (!video) throw new HttpError(404, "That file is not in the library.");
     if (part === undefined) return sendVideo(video.path, request);
     if (part !== "captions" || rest.length) throw new HttpError(404, "Not found.");
@@ -92,16 +109,19 @@ export function createMedia(options: MediaOptions): Media {
         );
 
       case "library":
-        return json(snapshot().videos.map((v) => ({ id: v.id, title: v.title, captions: v.captions.length > 0 })));
+        return json((await snapshot(signal)).videos.map((v) => ({ id: v.id, title: v.title, captions: v.captions.length > 0 })));
 
       case "search": {
         const q = query.get("q")?.trim() ?? "";
         if ([...q].length < 2 || q.length > 120 || !fold(q)) throw new HttpError(400, "Type at least two characters.");
-        const { results, complete } = await catalog.search(q, mine, query.get("provider"), signal);
+        const provider = query.get("provider");
+        if (mine && (!provider || provider === "library" || (provider === "tmdb" && tmdb.enabled))) await snapshot(signal);
+        const { results, complete } = await catalog.search(q, mine, provider, signal);
         return json(results, { maxAge: complete ? 60 : 0 });
       }
 
       case "discover": {
+        if (mine && tmdb.enabled) await snapshot(signal);
         const found = await catalog.discover(mine, signal);
         return json(found, { maxAge: found.rails.length ? 60 : 0 });
       }
@@ -110,6 +130,7 @@ export function createMedia(options: MediaOptions): Media {
         shape(3);
         const [kind, id, action] = rest;
         if (action !== "match") throw new HttpError(404, "Not found.");
+        if (mine && tmdb.enabled) await snapshot(signal);
         return json(await catalog.match(kindOf(kind), idOf(id), mine, signal), { maxAge: 60 });
       }
 
@@ -119,6 +140,7 @@ export function createMedia(options: MediaOptions): Media {
 
       case "feeds": {
         if (!rest.length) {
+          if (mine) await snapshot(signal);
           const items = mine ? catalog.recent(1).items : [];
           const rows = items.length ? [{ id: `library-${RECENT_FEED.id}`, title: RECENT_FEED.title, wide: false, items }] : [];
           return json(rows, { maxAge: 60 });
@@ -126,26 +148,35 @@ export function createMedia(options: MediaOptions): Media {
         if (!mine || rest.length !== 2 || rest[0] !== "library" || rest[1] !== RECENT_FEED.id) {
           throw notAvailable("There is no such list on this server.");
         }
+        await snapshot(signal);
         return json(catalog.recent(Math.max(1, Math.trunc(Number(query.get("page"))) || 1)), { maxAge: 60 });
       }
 
       case "artwork": {
         shape(3);
+        if (!isGet && !ctx.viewer) throw new HttpError(401, "Sign in to change artwork.");
+        if (mine && rest[0] === "library") await snapshot(signal);
         const ref = catalog.resolve(rest[0]!, rest[1]!, rest[2]!, mine);
         if (isGet) return json(await catalog.artwork(ref, signal), { maxAge: 3600 });
-        if (!ctx.viewer) throw new HttpError(401, "Sign in to change artwork.");
         await catalog.chooseArtwork(ref, await readJson(request));
         return new Response(null, { status: 204 });
       }
 
       case "titles": {
         const [provider = "", kind = "", slug = "", code = "", action] = rest;
+        if (mine && provider === "library") await snapshot(signal);
         const ref = catalog.resolve(provider, kind, slug, mine);
-        if (rest.length === 3) return json(await catalog.title(ref, mine, signal), { maxAge: 0 });
+        const checkFiles = mine && ref.provider === "tmdb";
+        if (rest.length === 3) {
+          if (checkFiles && tmdb.enabled) await snapshot(signal);
+          return json(await catalog.title(ref, mine, signal), { maxAge: 0 });
+        }
         if (rest.length === 4 && code === "languages") {
+          if (checkFiles) await snapshot(signal);
           return json({ episodes: catalog.languages(ref, Number(query.get("season")), mine) }, { maxAge: 60 });
         }
         shape(5);
+        if (checkFiles && (action === "players" || action === "play")) await snapshot(signal);
         if (action === "players") return json({ players: catalog.players(ref, code, mine) }, { maxAge: 60 });
         if (action === "play") {
           return json(catalog.play(ref, code, mine, { source: query.get("source"), skip: query.get("skip") }), { maxAge: 60 });
@@ -163,8 +194,12 @@ export function createMedia(options: MediaOptions): Media {
     if (area === "api") return api(request, ctx, url, parts);
     if (request.method !== "GET" && request.method !== "HEAD") throw new HttpError(405, "That is not possible here.");
     if (area === "media") return sendFile(request, parts, url.searchParams.get("track"));
-    const status = library.current ? "ready" : "indexing";
-    return json({ service: "spilled-server", status }, { status: library.current ? 200 : 503 });
+    const status = library.status;
+    if (status === "ready") return json({ service: "spilled-server", status });
+    const { code, retryAfter } = libraryError();
+    const response = json({ service: "spilled-server", status, code }, { status: 503 });
+    response.headers.set("retry-after", String(retryAfter));
+    return response;
   }
 
   void library.refresh().catch(console.error);

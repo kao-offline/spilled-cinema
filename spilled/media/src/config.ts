@@ -8,7 +8,11 @@ export type MediaOptions = {
   mediaRoot?: string | undefined;
   /** Videos saved by earlier versions. */
   vaultPath?: string | undefined;
+  /** The default legacy vault may be absent on a fresh install. */
+  allowMissingVault?: boolean | undefined;
   indexIntervalMs?: number | undefined;
+  /** Maximum wait for the first library scan when a request needs it. */
+  indexWaitMs?: number | undefined;
   /** Largest size of the cache of TMDB answers and pictures. */
   cacheBytes?: number | undefined;
   tmdb?: TmdbOptions | undefined;
@@ -34,6 +38,7 @@ export function optionsFromEnv(env: Record<string, string | undefined> = process
     dataPath: env.SPILLED_DATA_PATH || "data",
     mediaRoot: env.SPILLED_MEDIA_ROOT || undefined,
     vaultPath: env.SPILLED_VAULT_PATH || "downloads",
+    allowMissingVault: !env.SPILLED_VAULT_PATH,
     indexIntervalMs: seconds * 1000,
     cacheBytes: megabytes * 1024 * 1024,
     tmdb: {

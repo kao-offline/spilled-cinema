@@ -32,6 +32,10 @@ An address saved by an earlier version (`other-provider/series/some-show`) opens
 
 MP4, M4V, MOV and WebM files in `SPILLED_MEDIA_ROOT` and `SPILLED_VAULT_PATH`. The folders are read again every minute.
 
+Feed items include a numeric `tmdbId` when the filename or TMDB identifies the title. Items without a known ID omit the field.
+
+Requests that need the library wait up to 1.5 seconds for a scan in progress. HTTP 503 with `Retry-After` and `code: "library_indexing"` means the first scan is still running. The same status with `code: "library_unreadable"` means a folder could not be read. An absent default `downloads` folder is allowed on a fresh install. An explicitly configured folder must be readable.
+
 - Films: `Heat (1995).mp4`, also inside a folder of that name.
 - Series: `The Office/Season 02/The Office - S02E03.mp4`, `Dark.S01E01.1080p.mp4`, `Show 1x05.mp4`.
 - Several files of one film or episode become separate players, best first.
