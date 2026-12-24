@@ -14,6 +14,7 @@ import * as disk from './api/persist.ts';
 import { gate } from './auth/gate.ts';
 import type { IconName } from './ui/icons.ts';
 import { getProfileId, setProfileId } from './prefs.ts';
+import { stills } from './stills.svelte.ts';
 import { Vault } from './vault/vault.svelte.ts';
 
 export type Notice = {
@@ -148,6 +149,7 @@ export function chooseProfile(profile: Profile): void {
 
 async function forgetProfile(): Promise<void> {
 	setProfileId(null);
+	stills.forget();
 	await tabVault?.forget();
 }
 

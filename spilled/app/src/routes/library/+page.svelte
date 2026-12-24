@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { stills } from '#lib/stills.svelte.ts';
 	import { progressCard } from '#lib/ui/cards.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import Row from '#lib/ui/Row.svelte';
@@ -7,7 +8,8 @@
 	let { data } = $props();
 	const { vault } = $derived(data);
 	/** With the name below the picture here, so the line about it stays out. */
-	const going = $derived(vault.upNext.map(progressCard));
+	const going = $derived(vault.upNext.map((p) => progressCard(p, stills.of(p))));
+	$effect(() => stills.want(vault.upNext));
 </script>
 
 <Page title="My vault">

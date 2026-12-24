@@ -70,6 +70,8 @@ export type Progress = {
 	label?: string | null;
 	/** The episode's own title. */
 	episode?: string | null;
+	/** Its picture. Only on what this app's own server puts into Home, see `routes/seed`. */
+	still?: string | null;
 	/** Seconds watched, and the length. */
 	t: number;
 	d: number;

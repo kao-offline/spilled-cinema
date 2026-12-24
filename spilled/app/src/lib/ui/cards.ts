@@ -49,7 +49,8 @@ const minutes = (seconds: number) => Math.max(1, Math.round(seconds / 60));
 /** "S1 E3 · 32 min left" */
 export const left = (p: Pick<Progress, 't' | 'd'>) => (p.d > 0 ? `${minutes(p.d - p.t)} min left` : undefined);
 
-export function progressCard(p: Progress): Card {
+/** `still` is the picture of the episode, when it is known. */
+export function progressCard(p: Progress, still?: string): Card {
 	const kind = p.kind === 'movie' ? 'movie' : 'series';
 	const href =
 		p.kind === 'file'
@@ -63,7 +64,7 @@ export function progressCard(p: Progress): Card {
 		href,
 		title: p.title ?? 'Untitled',
 		note: [kind === 'movie' ? null : p.label, begun ? left(p) : p.episode].filter(Boolean).join(' · '),
-		image: p.poster,
+		image: still ?? p.poster,
 		progress: fraction(p)
 	};
 }

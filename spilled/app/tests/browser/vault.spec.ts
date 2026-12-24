@@ -12,6 +12,20 @@ test('a favourite shows at once and is taken back when the server refuses', asyn
 	await expect(page.getByText(/That change was undone/)).toBeVisible();
 });
 
+test('"Up Next" shows the picture of the episode, from the first paint', async ({ page, world }) => {
+	await world.signIn();
+	const card = page.locator('[data-up-next] a', { hasText: 'Silent Harbour' }).locator('img');
+	await open(page, '/');
+	// The third episode. The series itself has picture 0.
+	await expect(card).toHaveAttribute('src', /wide-2\.jpg/);
+	expect((await (await page.request.get('/seed')).json()).upNext[0].still).toContain('wide-2.jpg');
+	// Also once the whole vault is there, and where Home sent nothing along.
+	await page.waitForTimeout(500);
+	await expect(card).toHaveAttribute('src', /wide-2\.jpg/);
+	await open(page, '/library');
+	await expect(page.locator('main ul a', { hasText: 'Silent Harbour' }).first().locator('img')).toHaveAttribute('src', /wide-2\.jpg/);
+});
+
 test('looking at a title saves nothing, the plus does and says so', async ({ page, world }) => {
 	await world.signIn();
 	await open(page, '/search?q=winter%20orchard');

@@ -15,6 +15,7 @@
 	import Problem from '#lib/ui/Problem.svelte';
 	import Row from '#lib/ui/Row.svelte';
 	import { nextUp, topTitle } from '#lib/vault/vault.svelte.ts';
+	import { stills } from '#lib/stills.svelte.ts';
 	import { suggestions } from '#lib/watchable.ts';
 
 	let { data } = $props();
@@ -68,6 +69,8 @@
 	const recent = $derived(vault.playable.slice(0, FIRST));
 	const waiting = $derived(vault.playable.slice(FIRST).filter((item) => !started(item)).slice(0, 24));
 
+	$effect(() => stills.want(vault.upNext));
+
 	let refreshing = $state(false);
 	async function refresh() {
 		refreshing = true;
@@ -110,7 +113,7 @@
 		<Row
 			title="Up Next"
 			kind="up-next"
-			cards={vault.known ? vault.upNext.map(progressCard) : vault.failed ? [] : undefined}
+			cards={vault.known ? vault.upNext.map((p) => progressCard(p, stills.of(p))) : vault.failed ? [] : undefined}
 			eager={4}
 			refresh={data.session.data?.account ? { onclick: refresh, busy: refreshing } : undefined}
 		>
