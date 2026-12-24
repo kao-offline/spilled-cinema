@@ -1,0 +1,33 @@
+{
+  "name": "@spilled/media",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Your own video files, TMDB details and artwork for Spilled Cinema.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.21"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc -p tsconfig.json",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.ts\""
+  },
+  "dependencies": {
+    "undici": "^7.30.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.0",
+    "typescript": "^5.9.0"
+  }
+}
