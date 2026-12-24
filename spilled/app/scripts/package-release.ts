@@ -18,7 +18,7 @@ const output = join(releases, name);
 await mkdir(output);
 await cp(join(root, 'build'), join(output, 'build'), { recursive: true });
 await mkdir(join(output, 'server'));
-for (const file of ['index.ts', 'backend.ts', 'compress.ts', 'media.ts', 'proxy.ts']) {
+for (const file of ['index.ts', 'backend.ts', 'account-backend.ts', 'compress.ts', 'media.ts', 'proxy.ts']) {
 	await cp(join(root, 'server', file), join(output, 'server', file));
 }
 await writeFile(join(output, 'package.json'), JSON.stringify({

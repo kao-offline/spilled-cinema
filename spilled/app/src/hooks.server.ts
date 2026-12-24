@@ -2,13 +2,20 @@ import { dev } from '$app/env';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { wantsTv } from '#lib/design/size.ts';
 import { getBackend, isBackendPath, setBackend } from '../server/backend.ts';
+import { withAccounts } from '../server/account-backend.ts';
 import { compress } from '../server/compress.ts';
 
 if (dev) {
 	// `vite dev` has no server entry of ours. Use a real server if one is named.
 	const legacyOrigin = process.env.SPILLED_LEGACY_API_ORIGIN;
 	const origin = process.env.SPILLED_API_ORIGIN;
-	if (legacyOrigin) setBackend((await import('../server/legacy-backend.ts')).legacyBackend(legacyOrigin));
+	if (legacyOrigin) {
+		let backend = (await import('../server/legacy-backend.ts')).legacyBackend(legacyOrigin);
+		if (process.env.SPILLED_ACCOUNT_API_ORIGIN) {
+			backend = withAccounts(backend, (await import('../server/proxy.ts')).proxyTo(process.env.SPILLED_ACCOUNT_API_ORIGIN));
+		}
+		setBackend(backend);
+	}
 	else if (origin) setBackend((await import('../server/proxy.ts')).proxyTo(origin));
 	else setBackend((await import('../fixtures/backend.ts')).fixtureBackend());
 }

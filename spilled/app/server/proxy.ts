@@ -16,10 +16,10 @@ const HOP = [
  * Uses a server that already runs somewhere, such as a local Rust build. For developing
  * the app against the real thing.
  */
-export function proxyTo(origin: string): Backend {
+export function proxyTo(origin: string, fetcher: typeof globalThis.fetch = globalThis.fetch): Backend {
 	const base = new URL(origin);
 	return {
-		wall: async () => wallOf(await fetch(new URL('/api/discover', base))),
+		wall: async () => wallOf(await fetcher(new URL('/api/discover', base))),
 		async handle(request, clientIp) {
 			const from = new URL(request.url);
 			const url = new URL(from.pathname + from.search, base);
@@ -33,7 +33,7 @@ export function proxyTo(origin: string): Backend {
 			headers.set('x-forwarded-proto', from.protocol.slice(0, -1));
 			headers.set('x-forwarded-for', clientIp);
 			try {
-				const response = await fetch(url, {
+				const response = await fetcher(url, {
 					method: request.method,
 					headers,
 					body: request.body,

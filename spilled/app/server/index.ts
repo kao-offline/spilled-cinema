@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type RequestListener, type ServerRe
 import type { AddressInfo } from 'node:net';
 import { pathToFileURL } from 'node:url';
 import { getBackend, isBackendPath, setBackend, wallOf, type Backend } from './backend.ts';
+import { withAccounts } from './account-backend.ts';
 import { compress } from './compress.ts';
 import { connectMedia, loadMedia, type Core, type Service } from './media.ts';
 
@@ -73,9 +74,13 @@ async function startCore() {
 }
 
 export async function start({ port, host }: { port: number; host: string }) {
-	const { SPILLED_API_ORIGIN, SPILLED_FIXTURES, SPILLED_LEGACY_API_ORIGIN } = process.env;
+	const { SPILLED_API_ORIGIN, SPILLED_FIXTURES, SPILLED_LEGACY_API_ORIGIN, SPILLED_ACCOUNT_API_ORIGIN } = process.env;
 	if (SPILLED_LEGACY_API_ORIGIN) {
-		setBackend((await import('./legacy-backend.ts')).legacyBackend(SPILLED_LEGACY_API_ORIGIN));
+		let backend = (await import('./legacy-backend.ts')).legacyBackend(SPILLED_LEGACY_API_ORIGIN);
+		if (SPILLED_ACCOUNT_API_ORIGIN) {
+			backend = withAccounts(backend, (await import('./proxy.ts')).proxyTo(SPILLED_ACCOUNT_API_ORIGIN));
+		}
+		setBackend(backend);
 	} else if (SPILLED_API_ORIGIN) setBackend((await import('./proxy.ts')).proxyTo(SPILLED_API_ORIGIN));
 	else if (SPILLED_FIXTURES) {
 		setBackend((await import('../fixtures/backend.ts')).fixtureBackend());

@@ -29,6 +29,14 @@ profiles, library management, remote control, artwork enrichment, and discovery
 are not at full parity; unsupported API operations return an explicit `501`.
 Do not treat the bundle as full feature parity until those paths are mapped.
 
+To keep existing accounts and synced profiles during this transition, also set
+`SPILLED_ACCOUNT_API_ORIGIN` to a server implementing the rebuilt app's account
+API. Sign-in, sign-out, session, password, profile and passkey requests then use
+that server, with its normal cookies and authorization. Provider requests still
+use `SPILLED_LEGACY_API_ORIGIN`. The account origin is server configuration, never
+an address supplied by a login form. Without it, the legacy adapter remains
+guest-only; a legacy Node watcher API is not the same account contract.
+
 Build the payload with `npm run prepare:payload -w @spilledcinema/server-windows`;
 build the installer with `npm run dist:windows -w @spilledcinema/server-windows`.
 
