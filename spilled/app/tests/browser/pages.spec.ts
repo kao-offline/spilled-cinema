@@ -27,6 +27,11 @@ const PAGES: [path: string, heading: string][] = [
 test('Home recovers from a watchable failure and refreshes a stale cache without a reload', async ({ page, world }) => {
 	await world.signIn();
 	let watchableRequests = 0;
+	let successfulWatchables = 0;
+	// Service workers can handle later requests without passing through page.route, especially in WebKit.
+	page.on('response', (response) => {
+		if (new URL(response.url()).pathname === '/watchable' && response.status() === 200) successfulWatchables++;
+	});
 	await page.route('**/watchable', async (route) => {
 		watchableRequests++;
 		if (watchableRequests === 1) await route.fulfill({ status: 500, json: { error: 'Temporary catalogue failure' } });
@@ -44,7 +49,7 @@ test('Home recovers from a watchable failure and refreshes a stale cache without
 	await dock.getByRole('link', { name: 'Home' }).click();
 	await expect(page).toHaveURL('/');
 	await (await recovered).finished();
-	await expect.poll(() => watchableRequests).toBeGreaterThan(1);
+	await expect.poll(() => successfulWatchables).toBeGreaterThan(0);
 	await dock.getByRole('link', { name: 'Explore' }).click();
 	await expect(page).toHaveURL('/explore');
 	await page.evaluate(() => {
@@ -55,7 +60,7 @@ test('Home recovers from a watchable failure and refreshes a stale cache without
 	await expect(page).toHaveURL('/');
 	await expect(page.getByRole('heading', { name: /New episodes/ })).toBeVisible();
 	expect(await sameTab(page)).toBe(true);
-	await expect.poll(() => watchableRequests).toBeGreaterThan(2);
+	await expect.poll(() => successfulWatchables).toBeGreaterThan(1);
 });
 
 test('SvetSerialu has episode update filters and a persistent Anime switch, without a VidKing tab', async ({ page, world }, testInfo) => {
