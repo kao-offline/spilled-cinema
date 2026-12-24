@@ -105,7 +105,17 @@ export type LibraryItem = {
 
 export type ProfileState = { progress: Record<string, Progress>; list: LibraryItem[] };
 
-export type SearchHit = {
+/** Pictures of a card, when the server knows the title. */
+export type CardArt = {
+	tmdbId?: number;
+	/** Wide, with the title on it. */
+	banner?: string | null;
+	/** Wide, without words. */
+	backdrop?: string | null;
+	logo?: string | null;
+};
+
+export type SearchHit = CardArt & {
 	provider: string;
 	kind: Kind;
 	slug: string;
@@ -203,7 +213,7 @@ export type Segment = {
 	type: 'intro' | 'recap' | 'credits' | 'outro';
 };
 
-export type FeedItem = {
+export type FeedItem = CardArt & {
 	provider: string;
 	kind: Kind;
 	slug: string;
@@ -254,8 +264,10 @@ export type ArtworkOptions = {
 	posters: ArtworkOption[];
 	backdrops: ArtworkOption[];
 	logos: ArtworkOption[];
+	/** Wide ones with the title on them. Not every server has them. */
+	banners?: ArtworkOption[];
 };
-export type ArtworkChoice = { poster?: string; backdrop?: string; logo?: string; reset?: boolean };
+export type ArtworkChoice = { poster?: string; backdrop?: string; logo?: string; banner?: string; reset?: boolean };
 
 export type DownloadJob = {
 	id: string;

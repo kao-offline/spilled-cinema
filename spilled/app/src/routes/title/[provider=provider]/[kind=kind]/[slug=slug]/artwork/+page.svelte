@@ -12,12 +12,13 @@
 	import Tabs from '#lib/ui/Tabs.svelte';
 
 	let { data } = $props();
-	type Kind = 'backdrop' | 'poster' | 'logo';
-	const TABS: { id: Kind; label: string }[] = [
+	type Kind = 'banner' | 'backdrop' | 'logo' | 'poster';
+	const TABS: { id: Kind; label: string }[] = $derived([
 		{ id: 'backdrop', label: 'Backdrop' },
-		{ id: 'poster', label: 'Poster' },
-		{ id: 'logo', label: 'Logo' }
-	];
+		...(data.artwork.data?.banners ? [{ id: 'banner' as const, label: 'Banner' }] : []),
+		{ id: 'logo', label: 'Logo' },
+		{ id: 'poster', label: 'Poster' }
+	]);
 	let kind = $state<Kind>('backdrop');
 	let chosen = $state<ArtworkChoice>({});
 	let busy = $state<'save' | 'reset'>();
@@ -36,6 +37,8 @@
 		try {
 			await actions.chooseArtwork(data.ref, choice);
 			await tabCache().refresh(data.title, { persist: true });
+			// A saved title has pictures of its own.
+			if (data.title.data) data.vault.redress(data.title.data);
 			notices.show(what === 'save' ? 'Artwork saved.' : 'Back to the usual artwork.');
 			await goto(titleHref(data.ref), { replace: true });
 		} catch (cause) {

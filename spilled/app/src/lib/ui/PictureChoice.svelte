@@ -5,7 +5,7 @@
 	/** Pictures to pick one of. Without options it holds places for them. */
 	interface Props {
 		label: string;
-		kind: 'backdrop' | 'poster' | 'logo';
+		kind: 'backdrop' | 'banner' | 'poster' | 'logo';
 		options: { id: string; image: string }[] | undefined;
 		selected: string | undefined;
 		onselect: (id: string) => void;

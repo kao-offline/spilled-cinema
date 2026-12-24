@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { titleFromItem, itemHref, watched, watchHref } from '#lib/api/format.ts';
-	import type { LibraryItem } from '#lib/api/index.ts';
+	import type { LibraryItem, Progress } from '#lib/api/index.ts';
 	import { favor, notices } from '#lib/app.svelte.ts';
 	import { Here } from '#lib/here.svelte.ts';
 	import Actions, { type Action } from '#lib/ui/Actions.svelte';
 	import Button from '#lib/ui/Button.svelte';
-	import { feedCard, itemAbout, itemCard, itemStill, progressCard, suggestionCard } from '#lib/ui/cards.ts';
+	import { feedCard, feedStill, itemAbout, itemCard, itemStill, progressCard, suggestionCard } from '#lib/ui/cards.ts';
 	import Hero from '#lib/ui/Hero.svelte';
 	import { later } from '#lib/ui/later.svelte.ts';
 	import { addToMenu } from '#lib/ui/menu.svelte.ts';
@@ -16,6 +16,7 @@
 	import Row from '#lib/ui/Row.svelte';
 	import { nextUp, topTitle } from '#lib/vault/vault.svelte.ts';
 	import { stills } from '#lib/stills.svelte.ts';
+	import { fillIn } from '#lib/vault/fill-in.ts';
 	import { suggestions } from '#lib/watchable.ts';
 
 	let { data } = $props();
@@ -70,6 +71,14 @@
 	const waiting = $derived(vault.playable.slice(FIRST).filter((item) => !started(item)).slice(0, 24));
 
 	$effect(() => stills.want(vault.upNext));
+	/** What was saved before pictures were known gets them now. */
+	$effect(() => {
+		if (vault.loaded && rest.now) fillIn(vault, [...vault.upNext, ...recent]);
+	});
+	const wideOf = (p: Progress) => {
+		const item = vault.find({ ...p, kind: p.kind });
+		return stills.of(p) ?? item?.backdrop;
+	};
 
 	let refreshing = $state(false);
 	async function refresh() {
@@ -113,7 +122,7 @@
 		<Row
 			title="Up Next"
 			kind="up-next"
-			cards={vault.known ? vault.upNext.map((p) => progressCard(p, stills.of(p))) : vault.failed ? [] : undefined}
+			cards={vault.known ? vault.upNext.map((p) => progressCard(p, wideOf(p))) : vault.failed ? [] : undefined}
 			eager={4}
 			refresh={data.session.data?.account ? { onclick: refresh, busy: refreshing } : undefined}
 		>
@@ -152,7 +161,7 @@
 		<NoSources providers={data.providers} />
 		<Problem query={data.feeds} title="New titles didn't load" />
 		{#each feeds ?? [] as feed (feed.id)}
-			<Row title={feed.title} kind={feed.wide ? 'still' : 'poster'} cards={feed.items.map(feedCard)} />
+			<Row title={feed.title} kind={feed.wide ? 'still' : 'poster'} cards={feed.items.map(feed.wide ? feedStill : feedCard)} />
 		{:else}
 			{#if data.feeds.data === undefined && !data.feeds.error}<Row title="New" cards={undefined} />{/if}
 		{/each}

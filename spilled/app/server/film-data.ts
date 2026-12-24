@@ -71,8 +71,14 @@ const refKey = ({ provider, kind, slug }: Ref) => `${provider}:${kind}:${slug}`;
 const pathOf = ({ provider, kind, slug }: Ref) =>
 	`/api/titles/${encodeURIComponent(provider)}/${kind}/${encodeURIComponent(slug)}`;
 const yearOf = (years: string | null | undefined) => /\d{4}/.exec(years ?? '')?.[0];
-const namesOf = (item: { title: string; altTitle?: string | null }) =>
-	[item.title, item.altTitle].filter((name): name is string => Boolean(name));
+/** A source may cut long names: "Hrbáč, duch města Pař..". */
+const isCut = (title: string) => /(?:\.{2,}|…)$/.test(title);
+/** Then its address still has all the words, and often the year. */
+const inSlug = (slug: string) => /^(.*?)(?:-((?:19|20)\d{2}))?$/.exec(slug)!;
+const namesOf = (item: { title: string; altTitle?: string | null; slug: string }) =>
+	[isCut(item.title) ? inSlug(item.slug)[1]!.replaceAll('-', ' ') : item.title, item.altTitle].filter(
+		(name): name is string => Boolean(name)
+	);
 
 /** What `work` brings, or `undefined` when it takes too long or fails. It goes on by itself. */
 function within<T>(work: Promise<T>, time: number): Promise<T | undefined> {
@@ -139,7 +145,7 @@ export function withFilmData(media: Backend, options: FilmDataOptions = {}): Bac
 	async function filmOf(item: Ref & { title: string; altTitle?: string | null; years?: string | null }) {
 		if (!tmdb) return undefined;
 		const key = refKey(item);
-		const id = ids.get(key) ?? (await tmdb.find(item.kind, namesOf(item), yearOf(item.years)));
+		const id = ids.get(key) ?? (await tmdb.find(item.kind, namesOf(item), yearOf(item.years) ?? inSlug(item.slug)[2]));
 		if (!id) return undefined;
 		if (ids.size > 20_000) ids.clear();
 		ids.set(key, id);
@@ -162,7 +168,8 @@ export function withFilmData(media: Backend, options: FilmDataOptions = {}): Bac
 				const film = await within(filmOf(item), Math.max(0, until - Date.now()));
 				if (!film) return item;
 				const { tmdbId, poster, backdrop, logo, banner } = film;
-				const dressedItem = { ...item, tmdbId, backdrop, logo, banner };
+				const title = isCut(item.title) ? film.title : item.title;
+				const dressedItem = { ...item, title, tmdbId, backdrop, logo, banner };
 				if ('image' in item) dressedItem.image = poster ?? item.image ?? null;
 				else dressedItem.poster = poster ?? item.poster ?? null;
 				return dressedItem;

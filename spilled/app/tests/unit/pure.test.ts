@@ -7,7 +7,10 @@ import { deviceLabel, fromBase64Url, toBase64Url } from '../../src/lib/auth/pass
 import { artwork } from '../../src/lib/images.ts';
 import { legacyHash } from '../../src/lib/legacy.ts';
 import { isAppleTouch } from '../../src/lib/player/device.ts';
-import { fills, locate } from '../../src/lib/player/screen.ts';
+import { PLAIN_CUES, readCues, writeCues } from '../../src/lib/player/cue-style.ts';
+import { writtenIn } from '../../src/lib/languages.ts';
+import { fills, objectFit } from '../../src/lib/player/fit.ts';
+import { locate } from '../../src/lib/player/screen.ts';
 import { skipOffer } from '../../src/lib/player/skips.ts';
 import {
 	asVtt,
@@ -141,7 +144,7 @@ describe('subtitles', () => {
 		const player = (hostLabel: string, ...urls: string[]) =>
 			({ hostLabel, subtitles: urls.map(track) }) as SourcePlayer;
 		const choices = subtitleChoices([player('A', '/1', '/2'), player('B', '/2', '/3')]);
-		expect(choices.map((c) => c.label)).toEqual(['Czech · A', 'Czech · A', 'Czech · B']);
+		expect(choices.map((c) => `${c.label} · ${c.note}`)).toEqual(['Czech · A', 'Czech · A', 'Czech · B']);
 	});
 	it('reads SRT sold as VTT', () => {
 		expect(asVtt('\uFEFF1\r\n00:00:01,500 --> 00:00:02,000\r\nHi, you')).toBe(
@@ -237,4 +240,24 @@ it('carries bytes to and from the passkey format', () => {
 
 it('folds accents for searching', () => {
 	expect(fold(' Perníkový Táta')).toBe('pernikovy tata');
+});
+
+describe('what someone chose for the picture and the subtitles', () => {
+	it('fits the picture as asked', () => {
+		expect(objectFit('stretch', false, true)).toBe('fill');
+		expect(objectFit('zoom', true, true)).toBe('contain');
+		expect(objectFit('auto', true, true)).toBe('cover');
+	});
+	it('keeps only what differs from the usual look, and forgets what it does not know', () => {
+		const style = { ...PLAIN_CUES, size: 'large', color: 'yellow' } as const;
+		expect(writeCues(PLAIN_CUES)).toBeNull();
+		expect(readCues(writeCues(style))).toEqual(style);
+		expect(readCues('size:enormous nonsense edge:outline')).toEqual({ ...PLAIN_CUES, edge: 'outline' });
+	});
+	it('reads the language of a subtitle file from its words', () => {
+		expect(writtenIn('Nevěřím, že přišel. Můžeš mi říct, kdy tě uvidím? Běž!'.repeat(3))).toBe('cs');
+		expect(writtenIn('Ako sa máš? Nie som doma, čo keď sme stŕpli. Kôň, päť.'.repeat(4))).toBe('sk');
+		expect(writtenIn('What is this? You and the others.'.repeat(4))).toBe('en');
+		expect(writtenIn('1 2 3')).toBeUndefined();
+	});
 });

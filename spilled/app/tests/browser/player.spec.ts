@@ -12,13 +12,16 @@ async function choices(page: Page, button: 'Audio' | 'Subtitles' | 'Playback set
 	// One that is on its way out still has its choices.
 	await expect(page.locator('[role=dialog][inert]')).toHaveCount(0);
 	const close = page.getByRole('button', { name: 'Close' });
-	if (!(await close.count())) await (await control(page, button)).click();
+	if (!(await close.count())) {
+		await (await control(page, button)).click();
+		if (button === 'Playback settings') await page.getByRole('button', { name: group }).click();
+	}
 	return page.getByRole('radiogroup', { name: group }).getByRole('radio');
 }
 const chosen = async (page: Page, button: 'Audio' | 'Subtitles' | 'Playback settings', group: string) => {
 	const all = await choices(page, button, group);
 	const text = (await all.and(page.locator('[aria-checked=true]')).textContent()) ?? '';
-	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: 'Close' }).click();
 	return text;
 };
 
@@ -187,4 +190,26 @@ test('a source chosen on the page of a film is the one that plays', async ({ pag
 	await page.getByRole('link', { name: 'Play' }).click();
 	await started(page);
 	expect(await chosen(page, 'Playback settings', 'Source')).toContain('Beta');
+});
+
+test('the picture and the subtitles look the way someone chose, in parts of the settings', async ({ page, world }) => {
+	await world.reset();
+	await play(page, 's01e01');
+	await (await control(page, 'Playback settings')).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByRole('button', { name: 'Screen fit' }).click();
+	await dialog.getByRole('radio', { name: /Stretch/ }).click();
+	await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector('video')!).objectFit)).toBe('fill');
+	await dialog.getByRole('radio', { name: /Fill screen/ }).click();
+	await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector('video')!).objectFit)).toBe('cover');
+	// Escape leads one step back, not out.
+	await page.keyboard.press('Escape');
+	await dialog.getByRole('button', { name: 'Subtitle style' }).click();
+	const sample = dialog.getByText('This is how subtitles look');
+	const usual = await sample.evaluate((line) => getComputedStyle(line).color);
+	await dialog.getByRole('button', { name: 'Color' }).click();
+	await dialog.getByRole('radio', { name: 'Yellow' }).click();
+	await expect.poll(() => sample.evaluate((line) => getComputedStyle(line).color)).not.toBe(usual);
+	await page.reload();
+	expect(await page.evaluate(() => [localStorage.getItem('spilled-fit'), localStorage.getItem('spilled-cues')])).toEqual(['fill', 'color:yellow']);
 });

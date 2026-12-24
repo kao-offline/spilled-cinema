@@ -245,7 +245,7 @@
 						{const playable = $derived(!gone && canPlay(episode))}
 						<MediaItem
 							title={name(episode)}
-							image={episode.still}
+							image={episode.still ?? meta?.backdrop}
 							href={playable ? watchHref(data.ref, episode.code) : undefined}
 							note={about(episode)}
 							more={spoken(episode) && `Audio  ${spoken(episode)}`}

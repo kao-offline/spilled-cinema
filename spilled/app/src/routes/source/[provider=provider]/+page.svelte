@@ -16,11 +16,10 @@
 		type AudioFilter,
 		type KindFilter
 	} from '#lib/feed.svelte.ts';
-	import Button from '#lib/ui/Button.svelte';
-	import Buttons from '#lib/ui/Buttons.svelte';
-	import { feedCard, hitCard } from '#lib/ui/cards.ts';
+	import { feedStill, hitStill } from '#lib/ui/cards.ts';
 	import Field from '#lib/ui/Field.svelte';
 	import Form from '#lib/ui/Form.svelte';
+	import More from '#lib/ui/More.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import PageState from '#lib/ui/PageState.svelte';
 	import Problem from '#lib/ui/Problem.svelte';
@@ -48,7 +47,7 @@
 	const pager = $derived.by(() => {
 		const { source, feed, first } = data;
 		if (!feed || !first) return undefined;
-		return new FeedPager(first, (page) => reads().feed(source.id, feed, page));
+		return new FeedPager(first, (page) => reads().feed(source.id, feed, page), `${source.id}/${feed}`);
 	});
 	const items = $derived(pager?.items ?? []);
 	const playableItems = $derived(items.filter((item) => data.vault.canWatch(item) !== false));
@@ -59,9 +58,15 @@
 	const knowsAudio = $derived(playableItems.some((item) => item.audio?.length));
 	const knowsAnime = $derived(playableItems.some((item) => item.anime));
 	const filtersActive = $derived(selection ? selection.view !== 'new' || selection.anime : kind !== 'all' || audio !== 'all' || anime !== 'all');
-	$effect(() => {
-		if (!data.results && pager?.wantsMore(shown.length)) pager.more();
-	});
+	const waits = $derived(
+		pager?.last.error && !pager.last.data ? 'Try again' : pager?.dry(shown.length) ? 'Look further' : undefined
+	);
+	function more() {
+		if (!pager) return;
+		if (pager.last.error && !pager.last.data) return void tabCache().refresh(pager.last);
+		if (waits) pager.goOn(shown.length);
+		pager.more();
+	}
 
 	const base = $derived(selection ? sourceFilterHref(page.url, { q: '' }) : `/source/${data.source.id}?feed=${data.feed ?? ''}`);
 	const tabs = $derived(
@@ -148,7 +153,7 @@
 					action={{ label: 'Show everything', href: base }}
 				/>
 			{:else if hits || !data.results.error}
-				<Row title={`“${data.q}”`} all eager={6} cards={hits?.map((hit) => hitCard(hit, data.providers?.data))} />
+				<Row title={`“${data.q}”`} kind="still" all eager={6} cards={hits?.map(hitStill)} />
 			{/if}
 		{:else if pager && data.first}
 			{#if !selection}<div class="filters">
@@ -171,7 +176,7 @@
 			</div>{/if}
 			<Problem query={data.first} />
 			{#if data.first.data || !data.first.error}
-				<Row title={selection ? viewTabs.find(({ id }) => id === selection.view)!.label : 'Browse'} all eager={6} cards={data.first.data && shown.map(feedCard)}>
+				<Row title={selection ? viewTabs.find(({ id }) => id === selection.view)!.label : 'Browse'} all eager={6} kind="still" cards={data.first.data && shown.map(feedStill)}>
 					{#snippet empty()}
 						<PageState
 							title={filtersActive ? 'No titles match these filters' : 'Nothing here right now'}
@@ -181,8 +186,8 @@
 					{/snippet}
 				</Row>
 			{/if}
-			{#if pager.next !== null}
-				<Buttons><Button flat onclick={() => pager.more()} busy={pager.loading}>Show more</Button></Buttons>
+			{#if data.first.data && (pager.next !== null || pager.last.data === undefined)}
+				<More onmore={more} loading={pager.loading} {waits} />
 			{/if}
 		{:else}
 			<Form flat submit="Search" onsubmit={search}>

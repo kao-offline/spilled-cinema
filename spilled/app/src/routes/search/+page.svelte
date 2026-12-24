@@ -4,7 +4,7 @@
 	import { canPlay, fold, placesToWatch } from '#lib/api/format.ts';
 	import { getPref, setPref } from '#lib/prefs.ts';
 	import { Here } from '#lib/here.svelte.ts';
-	import { hitCard, itemAbout, itemStill, suggestionCard, suggestionStill } from '#lib/ui/cards.ts';
+	import { hitStill, itemAbout, itemStill, suggestionCard, suggestionStill } from '#lib/ui/cards.ts';
 	import Field from '#lib/ui/Field.svelte';
 	import ListItem from '#lib/ui/ListItem.svelte';
 	import NoSources from '#lib/ui/NoSources.svelte';
@@ -108,7 +108,7 @@
 					/>
 				{/if}
 			{:else if hits || !data.results.error}
-				<Row title="Results" all cards={hits?.map((hit) => hitCard(hit, data.providers?.data))} eager={6} />
+				<Row title="Results" kind="still" all cards={hits?.map((hit) => ({ ...hitStill(hit), about: hitStill(hit).note ?? undefined }))} eager={6} />
 			{/if}
 		{/if}
 	{:else}

@@ -1,6 +1,7 @@
+import { languageName, writtenIn } from '../languages.ts';
 import type { Play, SourcePlayer, SubtitleTrack } from '../api/types.ts';
 
-export type SubtitleChoice = { id: string; url: string; lang: string; label: string };
+export type SubtitleChoice = { id: string; url: string; lang: string; label: string; note?: string | undefined };
 
 /** `cs`, `sk`, `en` from a label such as "Czech", "CZ/SK" or "English". */
 export function subtitleLanguage(label: string): string {
@@ -12,15 +13,24 @@ export function subtitleLanguage(label: string): string {
 }
 
 /** Every track of every player once: subtitles of one can go with the audio of another. */
-export function subtitleChoices(players: readonly SourcePlayer[], play?: Play): SubtitleChoice[] {
+export function subtitleChoices(
+	players: readonly SourcePlayer[],
+	play?: Play,
+	/** Languages read from the files themselves, by address. They know best. */
+	found?: ReadonlyMap<string, string>
+): SubtitleChoice[] {
 	const seen = new Map<string, SubtitleChoice>();
 	const add = (track: SubtitleTrack, host: string) => {
 		if (seen.has(track.url)) return;
+		const lang = found?.get(track.url) ?? subtitleLanguage(track.label);
+		const name = languageName(lang);
 		seen.set(track.url, {
 			id: track.url,
 			url: track.url,
-			lang: subtitleLanguage(track.label),
-			label: host ? `${track.label} · ${host}` : track.label
+			lang,
+			// "CZ" and "Czech" are the same, but "Czech (forced)" says more.
+			label: name === lang || /[([]/.test(track.label) ? track.label : name,
+			note: host || undefined
 		});
 	};
 	for (const player of players) for (const track of player.subtitles) add(track, player.hostLabel);
@@ -93,7 +103,7 @@ export type ShownTrack = {
 export function showSubtitles(
 	video: HTMLVideoElement,
 	choice: SubtitleChoice,
-	on: { cues(lines: string[]): void; error(message: string): void }
+	on: { cues(lines: string[]): void; error(message: string): void; language?(lang: string): void }
 ): ShownTrack {
 	const abort = new AbortController();
 	const track = document.createElement('track');
@@ -134,6 +144,11 @@ export function showSubtitles(
 	fetchSubtitles(choice.url, abort.signal).then(
 		(text) => {
 			if (abort.signal.aborted) return;
+			const lang = writtenIn(text);
+			if (lang) {
+				track.srclang = lang;
+				on.language?.(lang);
+			}
 			blob = URL.createObjectURL(new Blob([text], { type: 'text/vtt' }));
 			track.src = blob;
 			video.append(track);

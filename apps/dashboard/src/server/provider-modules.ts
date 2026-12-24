@@ -1,5 +1,5 @@
 import { cachedFetchText } from "./provider-discovery-shared";
-import { getBombujMovieSections, getBombujSeriesSections, hydrateBombujItem } from "./bombuj-discovery";
+import { getBombujEpisodePage, getBombujMoviePage, type BombujAudio, getBombujSeriesSections, hydrateBombujItem } from "./bombuj-discovery";
 import { fetchBombujMovie, searchBombuj } from "./bombuj";
 import { hydrateSvetItem, parseSvetEpisodeCards, parseSvetLatestShowsPage } from "./svetserialu-discovery";
 import {
@@ -239,14 +239,29 @@ async function loadSvetFeed(feedId: string, cursor?: string | null, limit = 24, 
   } satisfies ProviderFeedResponse;
 }
 
+/** Lists that the source itself pages through. */
+const BOMBUJ_PAGED: Record<string, { load: typeof getBombujMoviePage; audio: BombujAudio }> = {
+  "latest-movies": { load: getBombujMoviePage, audio: "all" },
+  "subtitled-movies": { load: getBombujMoviePage, audio: "subtitles" },
+  "dubbed-movies": { load: getBombujMoviePage, audio: "dubbing" },
+  "new-episodes": { load: getBombujEpisodePage, audio: "all" },
+  "subtitled-episodes": { load: getBombujEpisodePage, audio: "subtitles" },
+  "dubbed-episodes": { load: getBombujEpisodePage, audio: "dubbing" },
+};
+
 async function loadBombujFeed(feedId: string, cursor?: string | null, limit = 24, fresh = false): Promise<ProviderFeedResponse> {
   const requestedLimit = Math.max(1, limit);
   const page = parseProviderPageCursor(cursor);
-  const source = feedId === "latest-movies"
-    ? await getBombujMovieSections(fresh)
-    : await getBombujSeriesSections(fresh);
-  const sectionKey = feedId === "latest-movies" ? "newest" : "novinky";
-  const baseItems = source.items.filter((item) => item.sectionKeys.includes(sectionKey));
+  const paged = BOMBUJ_PAGED[feedId];
+  if (paged) {
+    const { items, stale } = await paged.load(page + 1, paged.audio, fresh);
+    return {
+      generatedAt: Date.now(), stale, moduleId: "bombuj", feedId, items,
+      continueCursor: items.length ? String(page + 1) : null,
+    };
+  }
+  const source = await getBombujSeriesSections(fresh);
+  const baseItems = source.items.filter((item) => item.sectionKeys.includes("novinky"));
   const start = page * requestedLimit;
   const slice = baseItems.slice(start, start + requestedLimit);
   const items = await mapWithConcurrency(slice, 4, hydrateBombujFeedItem);
@@ -290,7 +305,7 @@ const providerAdapters: Record<string, ProviderModuleAdapter> = {
     moduleId: "bombuj",
     providerId: "bombuj",
     async getFeed(feedId, args) {
-      if (feedId !== "latest-movies" && feedId !== "latest-series") {
+      if (feedId !== "latest-series" && !(feedId in BOMBUJ_PAGED)) {
         throw new Error(`Unsupported Bombuj feed "${feedId}".`);
       }
       return await loadBombujFeed(feedId, args.cursor, args.limit ?? 24, args.fresh);

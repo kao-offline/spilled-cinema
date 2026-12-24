@@ -256,6 +256,8 @@ export const LENGTHS = {
 	'field-pad': [18, 20, 32],
 	/** The field that the search page is about. */
 	'search-height': [58, 76, 104],
+	/** The picture of a title found. */
+	'search-art': [96, 128, 208],
 
 	/** Short messages: how far from the top, and the picture of what they are about. */
 	'notice-top': [10, 100, 60],
@@ -303,6 +305,10 @@ export const LENGTHS = {
 	'player-offer-foot': [164, 81, 112],
 	/** And up to subtitles, while the controls show. */
 	'player-cue-foot': [236, 164, 216],
+	/** Subtitles that someone wants higher, the space around them, and the sample of them. */
+	'cue-raise': [48, 96, 144],
+	'cue-pad': '0.08em 0.36em',
+	'cue-sample': [84, 104, 156],
 	'timeline-height': [6, 6, 9],
 	'timeline-knob': [16, 16, 24],
 	/** The next episode, in a corner of the screen. */
@@ -357,7 +363,23 @@ export const OTHER = {
 	/** How many lines of text a title gets, and whether Home shows them. */
 	'hero-lines': [4, 4, 3],
 	'home-text': ['none', '-webkit-box', 'none'],
-	'icon-stroke': [1.65, 1.65, 1.9]
+	'icon-stroke': [1.65, 1.65, 1.9],
+	/* Subtitles, as someone chose them in `player/cue-style.ts`. Sizes go times the usual one. */
+	'cue-small': 0.78,
+	'cue-normal': 1,
+	'cue-large': 1.28,
+	'cue-huge': 1.6,
+	'cue-white': 'rgb(255 255 255)',
+	'cue-grey': 'rgb(200 204 212)',
+	'cue-yellow': 'rgb(255 226 92)',
+	'cue-green': 'rgb(142 240 160)',
+	'cue-cyan': 'rgb(140 220 255)',
+	'cue-back-none': 'transparent',
+	'cue-back-soft': 'rgb(0 0 0 / 0.55)',
+	'cue-back-solid': 'rgb(0 0 0)',
+	'cue-scene': 'linear-gradient(120deg, rgb(74 88 110), rgb(150 128 110))',
+	/** How much a picture with black bars in it grows. */
+	'player-zoom': 1.33
 } as const satisfies Record<string, Sized<number | string>>;
 
 export const SHADOWS = {
@@ -365,7 +387,10 @@ export const SHADOWS = {
 	float: '0 10px 30px rgb(0 0 0 / 0.28), 0 1px 3px rgb(0 0 0 / 0.22)',
 	/** Around text on glass and on pictures. */
 	'text-shadow': '0 0 5px rgb(0 0 0 / 0.35)',
-	'cue-shadow': '0 0 4px rgb(0 0 0 / 0.9), 0 1px 12px rgb(0 0 0 / 0.7)'
+	'cue-edge-shadow': '0 0 4px rgb(0 0 0 / 0.9), 0 1px 12px rgb(0 0 0 / 0.7)',
+	'cue-edge-outline':
+		'1.5px 0 rgb(0 0 0), -1.5px 0 rgb(0 0 0), 0 1.5px rgb(0 0 0), 0 -1.5px rgb(0 0 0), 1px 1px rgb(0 0 0), -1px 1px rgb(0 0 0), 1px -1px rgb(0 0 0), -1px -1px rgb(0 0 0)',
+	'cue-edge-none': 'none'
 } as const;
 
 /* -------------------------------------------------------------------- shade */

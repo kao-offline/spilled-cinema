@@ -6,6 +6,7 @@ export type PrefKey =
 	| 'spilled-subs'
 	| 'spilled-subs-lang'
 	| 'spilled-fit'
+	| 'spilled-cues'
 	| 'spilled-remote'
 	| 'spilled-autoplay'
 	| 'spilled-look'

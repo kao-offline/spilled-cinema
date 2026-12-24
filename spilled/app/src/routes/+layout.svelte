@@ -254,5 +254,5 @@
 <Notice notice={notices.current} onclose={() => notices.hide()} />
 
 {#if searchOpen && allowed && SearchPalette}
-	<SearchPalette providers={data.providers?.data} vault={data.vault} onclose={() => (searchOpen = false)} />
+	<SearchPalette vault={data.vault} onclose={() => (searchOpen = false)} />
 {/if}

@@ -14,7 +14,9 @@ export type ListOp =
 	| { type: 'add'; item: LibraryItem }
 	| { type: 'remove'; ref: ItemRef }
 	| { type: 'favorite'; item: LibraryItem; value: boolean }
-	| { type: 'enrich'; item: LibraryItem };
+	| { type: 'enrich'; item: LibraryItem }
+	/** Takes the pictures as they are now, also instead of others. */
+	| { type: 'redress'; item: LibraryItem };
 
 /** Same page on the same source, or an entry saved from TMDB before a source was known. */
 export function samePage(item: LibraryItem, ref: ItemRef): boolean {
@@ -45,6 +47,8 @@ export function applyOp(list: LibraryItem[], op: ListOp): LibraryItem[] {
 				Boolean(i.favorite) === op.value ? i : { ...i, favorite: op.value }
 			);
 		}
+		case 'redress':
+			return map(list, op.item, (i) => redress(i, op.item));
 		case 'enrich':
 			return map(list, op.item, (i) => (samePage(i, op.item) ? enrich(i, op.item) : i));
 	}
@@ -87,6 +91,12 @@ function enrich(item: LibraryItem, fresh: LibraryItem): LibraryItem {
 			: {};
 	const change = { ...missing, ...seasons };
 	return Object.keys(change).length ? prune({ ...item, ...change }) : item;
+}
+
+const PICTURES = ['poster', 'backdrop', 'logo', 'bannerLogo'] as const;
+function redress(item: LibraryItem, fresh: LibraryItem): LibraryItem {
+	if (PICTURES.every((key) => (item[key] ?? null) === (fresh[key] ?? null))) return item;
+	return prune({ ...item, ...Object.fromEntries(PICTURES.map((key) => [key, fresh[key]])) });
 }
 
 export type ProgressMap = Record<string, Progress>;

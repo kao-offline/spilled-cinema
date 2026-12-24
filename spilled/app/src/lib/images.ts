@@ -7,7 +7,7 @@ const WIDTHS: Record<ImageRole, readonly number[]> = {
 	poster: [185, 342, 500],
 	'poster-large': [342, 500, 780],
 	banner: [300, 780],
-	hero: [780, 1280],
+	hero: [780, 1280, 1920],
 	still: [300, 780],
 	face: [185],
 	logo: [500]

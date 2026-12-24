@@ -4,6 +4,7 @@
 	import CardView, { type Card } from './Card.svelte';
 	import IconButton from './IconButton.svelte';
 	import MoreLink from './MoreLink.svelte';
+	import Seat from './Seat.svelte';
 	import { px } from '../design/size.ts';
 
 	/** A heading and cards: sideways in a row, or all of them with `all`. */
@@ -78,7 +79,8 @@
 		<ul class={[kind, { all }]} bind:this={list} onscroll={all ? undefined : look}>
 			{#if cards}
 				{#each cards as card, n (card.id)}
-					<li><CardView {card} {kind} eager={n < eager} /></li>
+					{#if all}<Seat><CardView {card} {kind} eager={n < eager} /></Seat>
+					{:else}<li><CardView {card} {kind} eager={n < eager} /></li>{/if}
 				{/each}
 			{:else}
 				{#each { length: all ? 12 : 6 }, n (n)}<li><CardView {kind} /></li>{/each}

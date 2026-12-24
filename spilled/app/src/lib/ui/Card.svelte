@@ -7,9 +7,11 @@
 		/** A line below the name of a wide picture. */
 		about?: string | undefined;
 		image?: string | null | undefined;
+		/** The title's own lettering, for a wide picture without words. */
+		logo?: string | null | undefined;
+		/** The picture is a poster, also where a wide one belongs. */
+		tall?: boolean | undefined;
 		progress?: number | undefined;
-		/** For a title without a wide picture. */
-		poster?: string | null | undefined;
 	};
 </script>
 
@@ -35,7 +37,7 @@
 </script>
 
 {#snippet inside()}
-	<span class={['art', kind]}>
+	<span class={['art', kind, { tall: wide && card?.tall }]}>
 		{#if card?.image}
 			<Picture
 				url={card.image}
@@ -46,6 +48,9 @@
 				priority={eager}
 				under={backdrop(0, kind === 'up-next' ? SHADES.card[1] : undefined)}
 			/>
+			{#if kind === 'still' && card.logo}
+				<span class="logo"><Picture url={card.logo} role="logo" sizes="20vw" width={250} height={95} /></span>
+			{/if}
 		{:else if card && kind !== 'up-next'}
 			<span class="name type-card">{card.title}</span>
 		{/if}
@@ -117,6 +122,28 @@
 		height: 100%;
 		border-radius: inherit;
 		object-fit: cover;
+	}
+	/* Faces are in the upper part of a poster. */
+	.tall > :global(img) {
+		object-position: 50% 22%;
+	}
+	.logo {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		align-items: flex-end;
+		justify-content: center;
+		padding: var(--card-pad);
+		border-radius: inherit;
+		background: var(--shade-card);
+	}
+	.logo :global(img) {
+		width: auto;
+		max-width: 72%;
+		height: auto;
+		max-height: 44%;
+		border-radius: 0;
+		object-fit: contain;
 	}
 	.name {
 		position: absolute;

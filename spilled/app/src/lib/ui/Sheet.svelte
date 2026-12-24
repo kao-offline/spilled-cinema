@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { onMount, type Snippet } from 'svelte';
+	import { onMount, tick, type Snippet } from 'svelte';
 	import { LOOK, SPRINGS } from '../design/theme.ts';
 	import Glass from '../glass/Glass.svelte';
 	import { Spring, animate, reducedMotion } from '../glass/spring.ts';
@@ -12,6 +12,8 @@
 	interface Props {
 		title: string;
 		onclose: () => void;
+		/** Shows a part of what was there before, and this leads back. */
+		onback?: (() => void) | undefined;
 		class?: string;
 		/** Inside the player, which may be turned sideways. */
 		inside?: boolean;
@@ -21,7 +23,7 @@
 		still?: boolean;
 		children: Snippet;
 	}
-	let { title, onclose, class: className = '', inside = false, popup = false, still = false, children }: Props = $props();
+	let { title, onclose, onback, class: className = '', inside = false, popup = false, still = false, children }: Props = $props();
 	const id = $props.id();
 	let sheet = $state<HTMLElement>();
 	let place = $state<HTMLElement>();
@@ -54,7 +56,7 @@
 		animate(step);
 		const stopRemote = remoteTarget((action) => {
 			if (action !== 'back') return false;
-			onclose();
+			(onback ?? onclose)();
 			return true;
 		});
 		return () => {
@@ -63,11 +65,21 @@
 		};
 	});
 
+	// Another part of it: what had the focus is gone.
+	$effect(() => {
+		void title;
+		void tick().then(() => {
+			if (!sheet || sheet.contains(document.activeElement)) return;
+			const [first, second] = stops();
+			(sheet.querySelector<HTMLElement>('.rows [aria-checked="true"], .rows button, .rows a') ?? second ?? first)?.focus({ preventScroll: true });
+		});
+	});
+
 	function key(event: KeyboardEvent) {
 		if (event.key === 'Escape') {
 			event.preventDefault();
 			event.stopPropagation();
-			onclose();
+			(onback ?? onclose)();
 		} else if (event.key === 'Tab') {
 			const all = stops();
 			const [first, last] = [all[0], all.at(-1)];
@@ -101,6 +113,9 @@
 					{@render children()}
 				{:else}
 					<div class="top">
+						{#if onback}
+							<button type="button" class="close" aria-label="Back" onclick={onback}><Icon name="arrow-left" /></button>
+						{/if}
 						<h2 class="type-head" {id}>{title}</h2>
 						<button type="button" class="close" aria-label="Close" onclick={onclose}><Icon name="x" /></button>
 					</div>
@@ -172,6 +187,7 @@
 		padding: var(--sheet-pad) var(--sheet-pad) var(--space-s);
 	}
 	h2 {
+		flex: 1;
 		padding-left: var(--space-s);
 	}
 	.close {

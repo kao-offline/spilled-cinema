@@ -311,6 +311,11 @@ export class Vault {
 		this.#change({ type: 'enrich', item: libraryItem(title, this.#now()) });
 	}
 
+	/** Someone chose other pictures for a title. */
+	redress(title: Title): void {
+		this.#change({ type: 'redress', item: libraryItem(title, this.#now()) });
+	}
+
 	#change(op: ListOp): void {
 		// Nothing to do, unless the real list hasn't arrived yet.
 		if (this.loaded && applyOp(this.list, op) === this.list) return;

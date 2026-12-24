@@ -2,6 +2,8 @@ import { browser } from '$app/env';
 import { TV_COOKIE, wantsTv } from './design/size.ts';
 import { LEVELS, type Level } from './glass/frames.ts';
 import { quality } from './glass/quality.svelte.ts';
+import { PLAIN_CUES, readCues, writeCues, type CuePart, type CueStyle } from './player/cue-style.ts';
+import { FITS, type FitChoice } from './player/fit.ts';
 import { getPref, setPref } from './prefs.ts';
 
 export type GlassChoice = 'auto' | Level;
@@ -10,6 +12,9 @@ export type GlassChoice = 'auto' | Level;
 class Settings {
 	/** The next episode starts by itself. */
 	autoplay = $state(true);
+	/** How the picture fits the screen. */
+	fit = $state<FitChoice>('auto');
+	cues = $state.raw<CueStyle>(PLAIN_CUES);
 	glass = $state<GlassChoice>('auto');
 	/** No picture shows through, at any level. */
 	opaque = $state(false);
@@ -20,6 +25,8 @@ class Settings {
 	open(): void {
 		if (!browser) return;
 		this.autoplay = getPref('spilled-autoplay') !== 'off';
+		this.fit = FITS.find(({ id }) => id === getPref('spilled-fit'))?.id ?? 'auto';
+		this.cues = readCues(getPref('spilled-cues'));
 		const [level, solid] = (getPref('spilled-look') ?? '').split(' ');
 		this.glass = LEVELS.find((known) => known === level) ?? 'auto';
 		this.opaque = solid === 'opaque';
@@ -39,6 +46,19 @@ class Settings {
 	setAutoplay(on: boolean): void {
 		this.autoplay = on;
 		setPref('spilled-autoplay', on ? null : 'off');
+	}
+
+	setFit(fit: FitChoice): void {
+		this.fit = fit;
+		setPref('spilled-fit', fit === 'auto' ? null : fit);
+	}
+	setCue(part: CuePart, choice: string): void {
+		this.cues = readCues(writeCues({ ...this.cues, [part]: choice }));
+		setPref('spilled-cues', writeCues(this.cues));
+	}
+	resetCues(): void {
+		this.cues = PLAIN_CUES;
+		setPref('spilled-cues', null);
 	}
 
 	#look(): void {

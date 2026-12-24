@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
-	import { canPlay, fold, itemHref, providerName, titleHref } from '#lib/api/format.ts';
-	import { reads, tabCache, type Provider, type Query, type SearchHit } from '#lib/api/index.ts';
+	import { canPlay, fold, itemHref, titleHref } from '#lib/api/format.ts';
+	import { reads, tabCache, type Query, type SearchHit } from '#lib/api/index.ts';
 	import type { Vault } from '#lib/vault/vault.svelte.ts';
 	import { getPref, setPref } from '#lib/prefs.ts';
+	import { sameTitle } from '#lib/vault/ops.ts';
 	import Icon from './Icon.svelte';
+	import Picture from './Picture.svelte';
 	import Sheet from './Sheet.svelte';
 
 	type Option = {
@@ -15,15 +17,17 @@
 		note: string;
 		group: string;
 		icon: 'library' | 'play';
+		image: string | null | undefined;
+		/** It is a poster, not a wide picture. */
+		tall: boolean;
 	};
 
 	interface Props {
-		providers: readonly Provider[] | undefined;
 		vault: Vault;
 		onclose: () => void;
 	}
 
-	let { providers, vault, onclose }: Props = $props();
+	let { vault, onclose }: Props = $props();
 	const id = $props.id();
 	let value = $state('');
 	let active = $state(0);
@@ -31,13 +35,12 @@
 	let input = $state<HTMLInputElement>();
 	let recent = $state.raw<string[]>([]);
 	const term = $derived(value.trim());
-	const saved = $derived.by(() => {
+	const kept = $derived.by(() => {
 		const folded = fold(term);
-		if (!folded) return [];
-		return vault.playable
-			.filter((item) => fold(item.title).includes(folded))
-			.slice(0, 5)
-			.map(
+		return folded ? vault.playable.filter((item) => fold(item.title).includes(folded)).slice(0, 5) : [];
+	});
+	const saved = $derived(
+		kept.map(
 				(item): Option => ({
 					id: `${item.provider ?? ''}:${item.kind}:${item.slug ?? item.tmdbId ?? item.title}`,
 					href: itemHref(item),
@@ -46,26 +49,29 @@
 						.filter(Boolean)
 						.join(' · '),
 					group: 'Your library',
-					icon: 'library'
+					icon: 'library',
+					image: item.bannerLogo ?? item.backdrop ?? item.poster,
+					tall: !item.bannerLogo && !item.backdrop
 				})
-			);
-	});
-	const savedIds = $derived(new Set(saved.map((item) => item.id)));
+		)
+	);
 	const matches = $derived.by(() =>
 		(query?.data ?? [])
 			.filter((hit) => canPlay(hit) && vault.canWatch(hit) !== false)
-			.filter((hit) => !savedIds.has(`${hit.provider}:${hit.kind}:${hit.slug}`))
+			.filter((hit) => !kept.some((item) => sameTitle(item, hit)))
 			.slice(0, 12)
 			.map(
 				(hit): Option => ({
 					id: `${hit.provider}:${hit.kind}:${hit.slug}`,
 					href: titleHref(hit),
 					title: hit.title,
-					note: [providerName(hit.provider, providers), hit.years, hit.kind === 'movie' ? 'Film' : 'Series']
+					note: [hit.years, hit.kind === 'movie' ? 'Film' : 'Series']
 						.filter(Boolean)
 						.join(' · '),
 					group: 'Playable matches',
-					icon: 'play'
+					icon: 'play',
+					image: hit.banner ?? hit.backdrop ?? hit.poster,
+					tall: !hit.banner && !hit.backdrop
 				})
 			)
 	);
@@ -170,7 +176,11 @@
 						onpointermove={() => (active = index)}
 						onclick={() => open(option)}
 					>
-						<span class="mark"><Icon name={option.icon} small /></span>
+						<span class={['mark', { tall: option.tall }]}>
+							{#if option.image}
+								<Picture url={option.image} role="still" sizes="128px" width={128} height={72} />
+							{:else}<Icon name={option.icon} small />{/if}
+						</span>
 						<span class="words">
 							<span class="type-label line">{option.title}</span>
 							<span class="type-small text-soft line">{option.note}</span>
@@ -289,12 +299,21 @@
 	}
 	.mark {
 		display: grid;
-		width: var(--small-round-size);
-		height: var(--small-round-size);
+		width: var(--search-art);
 		flex: none;
 		place-items: center;
-		border-radius: var(--pill);
+		aspect-ratio: 16 / 9;
+		overflow: hidden;
+		border-radius: var(--option-radius);
 		background: var(--panel);
+	}
+	.mark :global(img) {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+	.tall :global(img) {
+		object-position: 50% 22%;
 	}
 	.words {
 		display: grid;

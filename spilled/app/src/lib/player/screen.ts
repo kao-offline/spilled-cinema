@@ -152,12 +152,6 @@ export function locate(x: number, y: number, width: number, height: number, turn
 	return turned ? { x: y / height, y: 1 - x / width } : { x: x / width, y: y / height };
 }
 
-export type FitChoice = 'auto' | 'fill' | 'fit';
-
-/** Whether the picture fills the screen. By itself only on a touch screen held sideways. */
-export const fills = (choice: FitChoice, touch: boolean, landscape: boolean) =>
-	choice === 'fill' || (choice === 'auto' && touch && landscape);
-
 /** Pinch out to fill, pinch in for the whole picture. */
 export function onPinch(root: HTMLElement, change: (fill: boolean) => void): () => void {
 	const abort = new AbortController();

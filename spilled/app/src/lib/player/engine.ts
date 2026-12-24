@@ -182,6 +182,8 @@ export class PlayerEngine {
 	#track: ShownTrack | undefined;
 	/** The viewer picked the subtitles of this item. */
 	#subtitleChosen = false;
+	/** The languages of subtitle files that were opened, by address. */
+	readonly #written = new Map<string, string>();
 	#watchdog: ReturnType<typeof setTimeout> | undefined;
 	#wantsPlay = true;
 	readonly #cleanup = new AbortController();
@@ -497,7 +499,7 @@ export class PlayerEngine {
 
 	#refreshSubtitles(): void {
 		const { players, current, subtitle } = this.#state;
-		const subtitles = subtitleChoices(players, current ?? undefined);
+		const subtitles = subtitleChoices(players, current ?? undefined, this.#written);
 		this.#set({ subtitles });
 		if (!current || this.#subtitleChosen) return;
 		const lang = this.#memory.get('subsLang');
@@ -535,6 +537,11 @@ export class PlayerEngine {
 		if (!choice) return;
 		this.#track = showSubtitles(this.video, choice, {
 			cues: (cues) => this.#set({ cues }),
+			language: (lang) => {
+				this.#written.set(choice.url, lang);
+				const { players, current } = this.#state;
+				this.#set({ subtitles: subtitleChoices(players, current ?? undefined, this.#written) });
+			},
 			// Captions never get in the way of the picture.
 			error: (subtitleError) => this.#set({ subtitle: null, subtitleError })
 		});

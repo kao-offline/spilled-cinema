@@ -13,7 +13,23 @@ const NAMES: Record<string, string> = {
 	it: 'Italian',
 	pl: 'Polish'
 };
-const languageName = (id: string) => NAMES[id] ?? id;
+export const languageName = (id: string) => NAMES[id] ?? id;
+
+/**
+ * The language of a subtitle file, from letters and small words only it has. Sources often
+ * name none, or "CZ/SK". Undefined when it isn't clear.
+ */
+export function writtenIn(text: string): string | undefined {
+	const words = text.slice(0, 40_000).toLowerCase();
+	const count = (of: RegExp) => words.match(of)?.length ?? 0;
+	const scores: [string, number][] = [
+		['cs', count(/[ěřů]/g)],
+		['sk', count(/[ľĺŕôä]|\b(som|nie|ako|čo|keď|sme)\b/g)],
+		['en', count(/\b(the|you|and|what|this|that)\b/g)]
+	];
+	const [[lang, most], [, second]] = scores.sort((a, b) => b[1] - a[1]) as [[string, number], [string, number]];
+	return most >= 5 && most > second * 2 ? lang : undefined;
+}
 
 /** The language a remembered choice stands for, in whatever words its source used. */
 export const spokenIn = (choice: string | null | undefined) => (choice ? spoken(choice).audio : undefined);

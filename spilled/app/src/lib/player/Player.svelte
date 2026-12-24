@@ -4,9 +4,7 @@
 		engine: import('./engine.ts').PlayerEngine;
 		state: import('./engine.ts').PlayerState;
 		screen: import('./screen.ts').ScreenState;
-		filled: boolean;
 		toggleFullscreen(): void;
-		toggleFill(): void;
 		back(): void;
 	};
 </script>
@@ -16,14 +14,15 @@
 	import { currentSize } from '../design/size.ts';
 	import { SHADES } from '../design/theme.ts';
 	import { backdrop } from '../glass/backdrop.ts';
-	import { getPref, setPref } from '../prefs.ts';
 	import { remoteTarget, reportToRemote } from '../remote/receiver.ts';
+	import { settings } from '../settings.svelte.ts';
 	import { isTouch } from './device.ts';
 	import { playerVideo } from './element.ts';
 	import { PlayerEngine, type EngineEvents, type Item } from './engine.ts';
+	import { objectFit } from './fit.ts';
 	import { memory } from './item.ts';
 	import { mediaSession, playerKey, type NowPlaying } from './keys.ts';
-	import { fills, onPinch, PlayerScreen, type FitChoice, type ScreenState } from './screen.ts';
+	import { onPinch, PlayerScreen, type ScreenState } from './screen.ts';
 
 	type Props = {
 		item: Item | undefined;
@@ -40,14 +39,7 @@
 	let screen: PlayerScreen | undefined;
 	let playing = $state.raw<import('./engine.ts').PlayerState>();
 	let view = $state.raw<ScreenState>({ mode: 'off', turned: false, landscape: false });
-	let fit = $state<FitChoice>('auto');
 	let touch = $state(false);
-	const filled = $derived(fills(fit, touch, view.landscape));
-
-	const fill = (on: boolean) => {
-		fit = on ? 'fill' : 'fit';
-		setPref('spilled-fit', fit);
-	};
 	const back = () => {
 		// Escape and Back leave fullscreen first.
 		if (view.mode !== 'off') void screen?.exit();
@@ -60,7 +52,6 @@
 		// Glass lies on it.
 		const uncover = backdrop(0, () => SHADES.player[['phone', 'desktop', 'tv'].indexOf(currentSize())]!)(video);
 		touch = isTouch();
-		fit = (getPref('spilled-fit') as FitChoice | null) ?? 'auto';
 		const player = new PlayerEngine(
 			video,
 			{ progress: (t, d, settled) => onprogress(t, d, settled), next: () => onnext() },
@@ -69,7 +60,7 @@
 		engine = player;
 		const unsubscribe = player.subscribe((state) => (playing = state));
 		screen = new PlayerScreen(root, (state) => (view = state));
-		const stopPinch = onPinch(root, fill);
+		const stopPinch = onPinch(root, (fill) => settings.setFit(fill ? 'fill' : 'fit'));
 
 		const abort = new AbortController();
 		const { signal } = abort;
@@ -147,16 +138,15 @@
 <section
 	bind:this={root}
 	aria-label="Player"
-	style:--player-fit={filled ? 'cover' : 'contain'}
+	data-fit={settings.fit}
+	style:--player-fit={objectFit(settings.fit, touch, view.landscape)}
 >
 	{#if engine && playing}
 		{@render controls({
 			engine,
 			state: playing,
 			screen: view,
-			filled,
 			toggleFullscreen: () => screen?.toggle(),
-			toggleFill: () => fill(!filled),
 			back
 		})}
 	{/if}
@@ -177,5 +167,8 @@
 		height: 100%;
 		background: var(--screen);
 		object-fit: var(--player-fit);
+	}
+	[data-fit='zoom'] > :global(video) {
+		transform: scale(var(--player-zoom));
 	}
 </style>

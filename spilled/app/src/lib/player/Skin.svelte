@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, setContext, tick } from 'svelte';
 	import { isTv } from '../design/size.ts';
 	import { moveFocus, type Direction } from '../remote/spatial.ts';
 	import { remoteTarget } from '../remote/receiver.ts';
 	import { settings } from '../settings.svelte.ts';
 	import Actions, { type Action } from '../ui/Actions.svelte';
 	import Button from '../ui/Button.svelte';
+	import { INLINE } from '../ui/Choice.svelte';
 	import IconButton from '../ui/IconButton.svelte';
 	import ListItem from '../ui/ListItem.svelte';
 	import Options from '../ui/Options.svelte';
@@ -13,6 +14,9 @@
 	import Sheet from '../ui/Sheet.svelte';
 	import type { Language } from '../api/types.ts';
 	import { audioOption } from '../languages.ts';
+	import Cues from './Cues.svelte';
+	import CueSettings from './CueSettings.svelte';
+	import { FITS } from './fit.ts';
 	import type { PlayerControls } from './Player.svelte';
 	import Timeline from './Timeline.svelte';
 	import UpNext from './UpNext.svelte';
@@ -23,7 +27,7 @@
 		line?: string | undefined;
 		next?: { label: string; title: string; image?: string | null | undefined } | undefined;
 	}
-	let { engine, state: now, screen, filled, toggleFullscreen, toggleFill, back, title, line, next }: Props = $props();
+	let { engine, state: now, screen, toggleFullscreen, back, title, line, next }: Props = $props();
 
 	/** How long the controls stay after the last sign of someone. */
 	const STAY = 3200;
@@ -32,7 +36,23 @@
 
 	let root = $state<HTMLElement>();
 	let awake = $state(true);
-	let sheet = $state<'languages' | 'settings'>();
+	type Part = 'source' | 'fit' | 'look' | 'speed';
+	const PAGES = {
+		settings: 'Playback settings',
+		source: 'Source',
+		fit: 'Screen fit',
+		look: 'Subtitle style',
+		speed: 'Speed'
+	};
+	let sheet = $state<'languages' | 'settings' | Part>();
+	/** Where a part was opened from, and Back leads. */
+	let from = $state<'languages' | 'settings'>('settings');
+	function go(part: Part) {
+		from = sheet === 'languages' ? 'languages' : 'settings';
+		sheet = part;
+	}
+	// Choices open below their line: a sheet over the picture has no room for another.
+	setContext(INLINE, true);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const busy = $derived(now.phase === 'finding' || now.phase === 'loading' || now.buffering || now.switching);
 	const broken = $derived(now.phase === 'stuck' || now.phase === 'unavailable');
@@ -162,7 +182,7 @@
 		},
 		{ icon: 'captions', label: 'Subtitles', expanded: sheet === 'languages', onclick: () => (sheet = 'languages') },
 		{ icon: 'languages', label: 'Audio', expanded: sheet === 'languages', onclick: () => (sheet = 'languages') },
-		{ icon: 'settings', label: 'Playback settings', expanded: sheet === 'settings', onclick: () => (sheet = 'settings') },
+		{ icon: 'settings', label: 'Playback settings', expanded: sheet !== undefined && sheet !== 'languages', onclick: () => (sheet = 'settings') },
 		...(now.hasNext ? [{ icon: 'skip-forward' as const, label: 'Next', onclick: () => engine.next() }] : []),
 		{
 			icon: screen.mode === 'off' ? 'maximize' : 'minimize',
@@ -186,9 +206,7 @@
 	<div class="picture" onclick={tapped} ondblclick={(e) => (e as MouseEvent).detail === 2 && matchMedia('(hover: hover)').matches && toggleFullscreen()}></div>
 	<span class="shade part"></span>
 
-	<div class="cues type-cue" data-cues>
-		{#each now.cues as cue, i (i)}<p>{cue}</p>{/each}
-	</div>
+	<div class={['cues', settings.cues.place]} data-cues><Cues lines={now.cues} style={settings.cues} /></div>
 
 	<div class="back part"><IconButton icon="arrow-left" label="Back" onclick={back} /></div>
 	<div class="name part">
@@ -208,7 +226,7 @@
 					: { label: 'Go back', icon: 'arrow-left', onclick: back }}
 			/>
 			{#if now.phase === 'stuck' && now.players.length}
-				<Button icon="layers" onclick={() => (sheet = 'settings')}>Choose a source</Button>
+				<Button icon="layers" onclick={() => go('source')}>Choose a source</Button>
 			{/if}
 		</div>
 	{:else}
@@ -261,22 +279,37 @@
 			{/if}
 			<Options
 				label="Subtitles"
-				options={[{ id: '', label: 'Off' }, ...now.subtitles.map(({ id, label, lang }) => ({ id, label, flag: lang }))]}
+				options={[{ id: '', label: 'Off' }, ...now.subtitles.map(({ id, label, note, lang }) => ({ id, label, note, flag: lang }))]}
 				selected={now.subtitle ?? ''}
 				onselect={(id) => engine.chooseSubtitle(id || null)}
 			/>
+			<ul class="also"><ListItem label="Subtitle style" onclick={() => go('look')} /></ul>
 		</Sheet>
-	{:else if sheet === 'settings'}
-		<Sheet inside title="Playback settings" onclose={() => (sheet = undefined)}>
-			<ul>
-				<ListItem
-					label="Autoplay next episode"
-					checked={settings.autoplay}
-					onchange={(on) => settings.setAutoplay(on)}
-				/>
-			</ul>
-			{#if now.players.length}
+	{:else if sheet}
+		<Sheet
+			inside
+			title={PAGES[sheet]}
+			onclose={() => (sheet = undefined)}
+			onback={sheet === 'settings' ? undefined : () => (sheet = from)}
+		>
+			{#if sheet === 'settings'}
+				<ul>
+					{#if now.players.length}
+						<ListItem icon="layers" label="Source" value={now.auto ? 'Auto' : now.current?.hostLabel} onclick={() => go('source')} />
+					{/if}
+					<ListItem icon="maximize" label="Screen fit" value={FITS.find(({ id }) => id === settings.fit)?.label} onclick={() => go('fit')} />
+					<ListItem icon="captions" label="Subtitle style" onclick={() => go('look')} />
+					<ListItem icon="history" label="Speed" value={`${now.rate}×`} onclick={() => go('speed')} />
+					<ListItem
+						icon="skip-forward"
+						label="Autoplay next episode"
+						checked={settings.autoplay}
+						onchange={(on) => settings.setAutoplay(on)}
+					/>
+				</ul>
+			{:else if sheet === 'source'}
 				<Options
+					quiet
 					label="Source"
 					options={[
 						{ id: '', label: 'Auto', note: now.current?.hostLabel },
@@ -289,22 +322,13 @@
 					selected={now.auto ? '' : now.current?.id}
 					onselect={(id) => (id ? engine.choosePlayer(id) : engine.chooseAuto())}
 				/>
+			{:else if sheet === 'fit'}
+				<Options quiet label="Screen fit" options={FITS} selected={settings.fit} onselect={(id) => settings.setFit(id)} />
+			{:else if sheet === 'look'}
+				<CueSettings />
+			{:else}
+				<Options quiet label="Speed" options={SPEEDS} selected={`${now.rate}`} onselect={(id) => engine.setRate(Number(id))} />
 			{/if}
-			<Options
-				label="Video"
-				options={[
-					{ id: 'fit', label: 'Fit to screen' },
-					{ id: 'fill', label: 'Fill screen' }
-				]}
-				selected={filled ? 'fill' : 'fit'}
-				onselect={(id) => (id === 'fill') !== filled && toggleFill()}
-			/>
-			<Options
-				label="Speed"
-				options={SPEEDS}
-				selected={`${now.rate}`}
-				onselect={(id) => engine.setRate(Number(id))}
-			/>
 		</Sheet>
 	{/if}
 </div>
@@ -426,14 +450,24 @@
 		right: var(--side);
 		bottom: var(--foot);
 		left: var(--side);
-		text-align: center;
-		text-shadow: var(--cue-shadow);
-		text-wrap: balance;
-		white-space: pre-line;
 		pointer-events: none;
 		transition: transform var(--time-calm) var(--time-ease);
 	}
-	.shown .cues {
+	.raised {
+		bottom: calc(var(--foot) + var(--cue-raise));
+	}
+	.top {
+		top: calc(var(--foot) + env(safe-area-inset-top));
+		bottom: auto;
+	}
+	.also {
+		margin-top: var(--space-m);
+	}
+	/* Clear of the way back and the name. */
+	.shown .top {
+		transform: translateY(calc(var(--bar-back-top) + var(--round-size)));
+	}
+	.shown .cues:not(.top) {
 		transform: translateY(calc(-1 * (var(--player-options-height) + var(--player-cue-foot))));
 	}
 	/* A phone on its side: everything along the top, only the line at the bottom. */
@@ -478,7 +512,7 @@
 		.offers {
 			bottom: calc(var(--foot) + var(--space-2xl) + var(--space-xl));
 		}
-		.shown .cues {
+		.shown .cues:not(.top) {
 			transform: translateY(calc(-1 * (var(--space-2xl) + var(--space-xl))));
 		}
 	}
