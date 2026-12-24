@@ -135,6 +135,7 @@
 			<Icon name="search" />
 			<label class="unseen" for={`${id}-input`}>Search playable films and series</label>
 			<input
+				data-first
 				id={`${id}-input`}
 				bind:this={input}
 				bind:value

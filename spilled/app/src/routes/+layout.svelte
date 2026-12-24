@@ -19,7 +19,6 @@
 	import { pageMenu } from '#lib/ui/menu.svelte.ts';
 	import { DOCK, dockPlace, hasLogo, sourceTabs } from '#lib/ui/navigation.ts';
 	import Notice from '#lib/ui/Notice.svelte';
-	import SearchPalette from '#lib/ui/SearchPalette.svelte';
 	import TopBar from '#lib/ui/TopBar.svelte';
 	import { finder } from '#lib/watchable.ts';
 
@@ -37,6 +36,18 @@
 
 	let menu = $state(false);
 	let searchOpen = $state(false);
+	let SearchPalette = $state.raw<(typeof import('#lib/ui/SearchPalette.svelte'))['default']>();
+	$effect(() => {
+		if (searchOpen && !SearchPalette) {
+			void import('#lib/ui/SearchPalette.svelte').then(
+				(module) => (SearchPalette = module.default),
+				() => {
+					searchOpen = false;
+					void goto('/search');
+				}
+			);
+		}
+	});
 	let MoreMenu = $state.raw<(typeof import('#lib/ui/MoreMenu.svelte'))['default']>();
 	const readyMenu = () => void import('#lib/ui/MoreMenu.svelte').then((m) => (MoreMenu = m.default), () => (menu = false));
 
@@ -225,6 +236,6 @@
 
 <Notice notice={notices.current} onclose={() => notices.hide()} />
 
-{#if searchOpen && allowed}
+{#if searchOpen && allowed && SearchPalette}
 	<SearchPalette providers={data.providers?.data} vault={data.vault} onclose={() => (searchOpen = false)} />
 {/if}

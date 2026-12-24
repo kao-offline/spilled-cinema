@@ -19,6 +19,11 @@
 
 	/** It loads while the finger is still down. */
 	const soon = () => void import('./MoreMenu.svelte').catch(() => {});
+	function search(event: MouseEvent) {
+		if (!onsearch || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		event.preventDefault();
+		onsearch();
+	}
 
 	/** One step back when there is one inside the app, else Home. */
 	function back(event: MouseEvent) {
@@ -36,7 +41,7 @@
 			<div class="sources"><Tabs kind="sources" label="Sources" tabs={sources} selected={source} /></div>
 		{/if}
 		<div class="tools">
-			<IconButton icon="search" label="Search" size="bar" onclick={onsearch} aria-keyshortcuts="Control+K Meta+K" />
+			<IconButton icon="search" label="Search" href="/search" size="bar" onclick={search as never} aria-keyshortcuts="Control+K Meta+K" />
 			<span class="wide">
 				<Actions
 					size="bar"
