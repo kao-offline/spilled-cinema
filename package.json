@@ -11,7 +11,8 @@
   "workspaces": [
     "apps/*",
     "apps/*/*",
-    "packages/*"
+    "packages/*",
+    "spilled/*"
   ],
   "overrides": {
     "@hono/node-server": "^2.0.5",
