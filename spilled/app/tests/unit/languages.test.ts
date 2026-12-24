@@ -31,3 +31,8 @@ describe('names of languages', () => {
 		expect(audioLine({ id: 'x', label: 'English subtitles' })).toBe('Original (English subtitles)');
 	});
 });
+
+it('reads "EN dab/tit" as English, dubbed or not', () => {
+	expect(spoken('EN dab/tit')).toEqual({ audio: 'en', dubbed: false, subtitled: false, subtitles: [] });
+	expect(spoken('en-dab-tit').audio).toBe('en');
+});

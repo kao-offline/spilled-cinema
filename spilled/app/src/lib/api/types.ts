@@ -194,12 +194,19 @@ export type SourcePlayer = {
 	hostLabel: string;
 	language: Language;
 	subtitles: SubtitleTrack[];
+	/** The source has its own player page, which may show ads. */
+	page?: 'clean' | 'ads';
 };
 
 export type Play = {
 	id: string;
+	/** An address of media, or of a player to show for `page`. */
 	stream: string;
-	kind: 'hls' | 'file';
+	kind: 'hls' | 'file' | 'page';
+	/** For `page`. */
+	page?: 'clean' | 'ads';
+	/** For `page`: the parameter that takes the seconds to start at. */
+	resume?: string;
 	host: string;
 	hostLabel: string;
 	language: Language;

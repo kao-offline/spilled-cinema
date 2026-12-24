@@ -299,6 +299,25 @@ function hostOf(player: LegacyPlayer): string {
 	}
 }
 
+/**
+ * Sources that only offer a player of their own, to be shown as it is. Their addresses come
+ * from a scraped page, so nothing but these hosts is ever put in a frame. `clean` ones play
+ * in a sandbox, without pop-ups; the others refuse one and are never picked by themselves.
+ */
+const PAGES: { host: RegExp; page: 'clean' | 'ads'; resume?: string }[] = [
+	{ host: /^player\.videasy\.(?:org|to|net)$/, page: 'clean', resume: 'progress' },
+	{ host: /^vidlink\.pro$/, page: 'ads', resume: 'startAt' },
+	{ host: /^vidnest\.fun$/, page: 'ads', resume: 'startAt' },
+	{ host: /^vidsrc\.sh$/, page: 'ads' },
+	{ host: /^vaplayer\.ru$/, page: 'ads' },
+	{ host: /^(?:primewire\.pw|primesrc\.me)$/, page: 'ads' }
+];
+function pageOf(player: LegacyPlayer) {
+	if (!player.embedUrl.startsWith('https://')) return undefined;
+	const host = hostOf(player);
+	return PAGES.find((page) => page.host.test(host));
+}
+
 /** "Filemoon" says more than the address it happens to use this month. */
 function hostLabelOf(player: LegacyPlayer): string {
 	const name = player.provider.trim();
@@ -335,7 +354,8 @@ function mapPlayers(players: LegacyPlayer[]) {
 			host,
 			hostLabel: hostLabelOf(player),
 			language: language(player.language),
-			subtitles: subtitlesOf(player)
+			subtitles: subtitlesOf(player),
+			page: pageOf(player)?.page
 		};
 	});
 }
@@ -674,8 +694,12 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 					candidates = exact.length ? exact : left.filter((player) => speaks(player, requestedLanguage));
 				}
 				let failure = responseError(422, 'No playable source matches the selected language.');
+				const languages = [...new Map(episode.players.map((player) => {
+					const item = language(player.language);
+					return [item.id, item] as const;
+				})).values()];
 				// A source that gives no stream is no reason to stop: the next one may.
-				for (const selected of candidates.slice(0, TRIES)) {
+				for (const selected of candidates.filter((player) => !pageOf(player)).slice(0, TRIES)) {
 					const resolved = await requestLegacy('/api/player/playback-resolve', 'POST', request, {
 						episodeId: episode.id,
 						showTitle: show.title,
@@ -719,11 +743,24 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 						host: hostOf(selected),
 						hostLabel: hostLabelOf(selected),
 						language: language(selected.language),
-						languages: [...new Map(episode.players.map((player) => {
-							const item = language(player.language);
-							return [item.id, item] as const;
-						})).values()],
+						languages,
 						subtitles: subtitlesOf(selected)
+					});
+				}
+				const own = candidates.find((player) => requestedSource ? pageOf(player) : pageOf(player)?.page === 'clean');
+				if (own) {
+					const { page, resume } = pageOf(own)!;
+					return Response.json({
+						id: own.alias,
+						stream: own.embedUrl,
+						kind: 'page',
+						page,
+						resume,
+						host: hostOf(own),
+						hostLabel: hostLabelOf(own),
+						language: language(own.language),
+						languages,
+						subtitles: []
 					});
 				}
 				return failure;

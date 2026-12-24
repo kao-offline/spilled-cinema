@@ -18,6 +18,8 @@
 	let { data } = $props();
 	const title = $derived(data.title.data ?? data.saved);
 	const entry = $derived(flatEpisodes(title).find((e) => e.episode.code === data.code));
+	/** A film has no episodes, whatever its source calls it. */
+	const part = $derived(data.ref.kind === 'series' ? entry : undefined);
 	const id = $derived({ ...data.ref, tmdbId: title?.meta?.tmdbId });
 
 	/** A reload lands here before the saved position is read. It isn't worth waiting long. */
@@ -37,7 +39,7 @@
 	);
 	const now = $derived({
 		title: entry?.episode.title ?? title?.title ?? '',
-		context: entry && title ? `${title.title} · ${episodeLabel(entry)}` : undefined,
+		context: part && title ? `${title.title} · ${episodeLabel(part)}` : undefined,
 		artwork: artwork(entry?.episode.still ?? title?.meta?.backdrop, 'still')?.src
 	});
 
@@ -82,7 +84,7 @@
 			<Skin
 				{...player}
 				title={title?.title ?? ''}
-				line={entry && [episodeLabel(entry), entry.episode.title].filter(Boolean).join(' · ')}
+				line={part && [episodeLabel(part), part.episode.title].filter(Boolean).join(' · ')}
 				next={following && {
 					label: episodeLabel(following),
 					title: following.episode.title ?? '',

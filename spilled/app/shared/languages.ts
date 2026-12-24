@@ -38,11 +38,13 @@ export function spoken(name: string): Spoken {
 	// First what is spoken, then what is written: "English audio + CZ/SK subtitles".
 	const [first = '', ...others] = text.split(/\+|\bwith\b|(?<=\b(?:audio|dabing|dubbing|dub)\b)/);
 	const rest = others.join(' ');
-	const onlyWritten = SUBTITLED.test(first);
+	// "EN dab/tit" is a heading for either: all it says is the language.
+	const either = DUBBED.test(first) && SUBTITLED.test(first);
+	const onlyWritten = !either && SUBTITLED.test(first);
 	const subtitled = onlyWritten || SUBTITLED.test(rest);
 	return {
 		audio: onlyWritten ? undefined : named(first)[0],
-		dubbed: DUBBED.test(text),
+		dubbed: !either && DUBBED.test(text),
 		subtitled,
 		subtitles: onlyWritten ? named(first) : subtitled ? named(rest) : []
 	};

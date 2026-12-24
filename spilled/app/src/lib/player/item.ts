@@ -120,7 +120,7 @@ export function progressEntry(
 		code,
 		title: title?.title,
 		poster: title?.meta?.backdrop ?? title?.meta?.poster ?? title?.poster,
-		label: at && episodeLabel(at),
+		label: at && ref.kind === 'series' ? episodeLabel(at) : undefined,
 		episode: at?.episode.title,
 		t,
 		d,

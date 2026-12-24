@@ -369,7 +369,7 @@ async function buildBombujPlayer(
 ) {
   const isExternal = /primewire|byse|mixdrop|voe|embed|netu/i.test(providerDomain) &&
     !/multiembed|2embed|movies/i.test(providerDomain);
-  const isPremium = /vidlink|vidstream|vidsrc|multiembed|2embed|movies/i.test(providerDomain);
+  const isPremium = /vidlink|vidstream|vidsrc|videasy|vidapi|vidnest|multiembed|2embed|movies/i.test(providerDomain);
   const normalizedLink = normalizeBombujLink(rawLink, siteBaseUrl);
   const finalEmbed = normalizedLink
     ? await resolveBombujPlayerUrl(normalizedLink, sourcePageUrl, siteBaseUrl, headers)
@@ -394,14 +394,16 @@ async function buildBombujPlayer(
   };
 }
 
+const BOMBUJ_PLAYER_PAGES = /^(?:vidsrc|vidlink|videasy|vidapi|vidnest|vidstream|primewire|multiembed|2embed|moviesclub)$/i;
+
 function isLikelyBlockedProvider(provider: string) {
-  return /^(byse\.sx|mixdrop\.co|voe2\.sx)$/i.test(provider.trim());
+  return /^(byse\.sx|mixdrop\.co)$/i.test(provider.trim());
 }
 
-function providerScore(player: { provider: string; label: string }) {
-  const premium = player.label.includes("⭐") ? 100 : 0;
-  const blockedPenalty = isLikelyBlockedProvider(player.provider) ? -1000 : 0;
-  return premium + blockedPenalty;
+function providerScore(player: { provider: string }) {
+  // These are whole player pages, not files, so anything that gives a stream goes first.
+  if (BOMBUJ_PLAYER_PAGES.test(player.provider)) return -2000;
+  return isLikelyBlockedProvider(player.provider) ? -1000 : 0;
 }
 
 type BombujEpisodeSlug = {
@@ -451,6 +453,22 @@ function parseBombujEpisodeSlug(slug: string): BombujEpisodeSlug | null {
   return null;
 }
 
+/**
+ * Every server under the heading of its language. A name can hold a tag of its own,
+ * "voe.sx - <span>VIP</span>", so it must never be looked for past the end of its item.
+ */
+export function parseBombujServerRows(html: string) {
+  const [loose, ...groups] = html.split(/<div class="dropdownlink">/i);
+  return [loose, ...groups].flatMap((group, index) => {
+    const heading = index === 0 ? "" : group.split(/<\/div>/i)[0];
+    return [...group.matchAll(/<li[^>]*\blink="([^"]+)"[^>]*>([\s\S]*?)<\/li>/gi)].map((match) => ({
+      link: match[1],
+      label: stripTags(match[2].replace(/<span[\s\S]*?<\/span>/gi, "")).replace(/[\s-]+$/, "").toLowerCase(),
+      language: stripTags(heading),
+    }));
+  }).filter((row) => row.label);
+}
+
 async function extractBombujPlayersFromHtml(
   html: string,
   sourcePageUrl: string,
@@ -458,29 +476,14 @@ async function extractBombujPlayersFromHtml(
   headers: Record<string, string>,
   fallbackLanguage = "Unknown Lang",
 ) {
-  const players: LibraryEpisode["players"] = [];
-  let playerIndex = 0;
-
-  const addServer = async (rawLink: string, label: string, language: string) => {
-    const providerDomain = stripTags(label).trim().toLowerCase();
-    if (!rawLink || !providerDomain) {
-      return;
+  const rows: Array<{ link: string; label: string; language: string }> = [];
+  const addRows = (rowsHtml: string) => {
+    for (const row of parseBombujServerRows(rowsHtml)) {
+      const address = normalizeBombujLink(row.link, siteBaseUrl);
+      if (!rows.some((known) => normalizeBombujLink(known.link, siteBaseUrl) === address)) {
+        rows.push({ ...row, language: row.language || fallbackLanguage });
+      }
     }
-
-    const player = await buildBombujPlayer(
-      rawLink,
-      providerDomain,
-      language,
-      playerIndex,
-      sourcePageUrl,
-      siteBaseUrl,
-      headers,
-    );
-    if (!player) {
-      return;
-    }
-    players.push(player);
-    playerIndex++;
   };
 
   const dataMatch = html.match(/url:\s*'prehravace_ajax\.php'[\s\S]*?data:\s*({[\s\S]*?}),\s*success:/i);
@@ -496,67 +499,17 @@ async function extractBombujPlayersFromHtml(
       headers: { ...headers, "X-Requested-With": "XMLHttpRequest", Referer: sourcePageUrl },
     }).catch(() => "");
 
-    const languageBlocksArr = ajaxHtml.split(/<div class="dropdownlink">/gi).slice(1);
-    if (languageBlocksArr.length === 0) {
-      const servers = [...ajaxHtml.matchAll(/<li[^>]*link="([^"]+)"[^>]*>[\s\S]*?<a[^>]*>([^<]+)<\/a>/gi)];
-      for (const server of servers) {
-        await addServer(server[1], server[2], fallbackLanguage);
-      }
-    } else {
-      for (const block of languageBlocksArr) {
-        const langMatch = block.match(/<img[^>]+cflag[^>]*>([^<]+)/i);
-        const fallbackMatch = block.match(/^([\s\S]*?)<\/div>/i);
-        const language = langMatch
-          ? stripTags(langMatch[1]).trim()
-          : fallbackMatch
-            ? stripTags(fallbackMatch[1]).trim()
-            : fallbackLanguage;
-        const servers = [...block.matchAll(/<li[^>]*link="([^"]+)"[^>]*>[\s\S]*?<a[^>]*>([^<]+)<\/a>/gi)];
-        for (const server of servers) {
-          await addServer(server[1], server[2], language || fallbackLanguage);
-        }
-      }
-    }
+    addRows(ajaxHtml);
   }
+  // An episode has the same groups in the page itself.
+  addRows(html);
 
-  const directServers = [...html.matchAll(/<li[^>]*link="([^"]+)"[^>]*>[\s\S]*?<a[^>]*>([^<]+)<\/a>/gi)];
-  for (const server of directServers) {
-    const normalized = normalizeBombujLink(server[1], siteBaseUrl);
-    if (!players.some((player) => normalizeBombujLink(player.embedUrl, siteBaseUrl) === normalized)) {
-      await addServer(server[1], server[2], fallbackLanguage);
-    }
-  }
-
-  return players.sort((a, b) => providerScore(b) - providerScore(a));
-}
-
-async function removeUnavailableBombujAggregators(
-  players: LibraryEpisode["players"],
-  sourcePageUrl: string,
-) {
-  const aggregatorPattern = /^(?:vidsrc|vidlink|primewire|vidstream|multiembed|2embed|moviesclub)$/i;
-  const checks = await Promise.all(players.map(async (player) => {
-    if (!aggregatorPattern.test(player.provider ?? "")) {
-      return true;
-    }
-
-    try {
-      const { resolvePlaybackStream } = await import("./full-download");
-      const resolution = resolvePlaybackStream({
-        episodeId: `bombuj-preflight-${player.alias}`,
-        activePlayerAlias: player.alias,
-        players: [{ ...player, sourcePageUrl }],
-      }).then(() => true, () => false);
-      return await Promise.race([
-        resolution,
-        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 12_000)),
-      ]);
-    } catch {
-      return false;
-    }
-  }));
-
-  return players.filter((_player, index) => checks[index]);
+  const players = await Promise.all(rows.map((row, index) => (
+    buildBombujPlayer(row.link, row.label, row.language, index, sourcePageUrl, siteBaseUrl, headers)
+  )));
+  return players
+    .filter((player) => player !== null)
+    .sort((a, b) => providerScore(b) - providerScore(a));
 }
 
 function parseBombujSerialEpisodeList(html: string, seasonNumber: number) {
@@ -772,8 +725,7 @@ export async function fetchBombujMovie(slug: string, mediaType?: "movie" | "seri
       globalLanguage = stripTags(globalLangMatch[1]).trim() || "Unknown Lang";
   }
 
-  const extractedPlayers = await extractBombujPlayersFromHtml(html, movieUrl, siteBaseUrl, headers, globalLanguage);
-  const players = await removeUnavailableBombujAggregators(extractedPlayers, movieUrl);
+  const players: LibraryEpisode["players"] = await extractBombujPlayersFromHtml(html, movieUrl, siteBaseUrl, headers, globalLanguage);
 
   if (players.length === 0) {
       players.push({
