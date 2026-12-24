@@ -1,4 +1,5 @@
 import { afterNavigate } from '$app/navigation';
+import { onMount } from 'svelte';
 import { reads } from './api/index.ts';
 import type { Query } from './api/query.svelte.ts';
 import type { Watchable } from './watchable.ts';
@@ -10,8 +11,11 @@ export class Here {
 
 	constructor() {
 		// Reading a stale cache can start a refresh. Keep that state change out of a derived value.
+		const read = () => { this.#read = reads().watchable(); };
+		// Before the browser scrolls back: the page needs its full height by then.
+		onMount(read);
 		// Read again after navigation so a cleared account cache never leaves an old query attached.
-		afterNavigate(() => { this.#read = reads().watchable(); });
+		afterNavigate(read);
 	}
 }
 
