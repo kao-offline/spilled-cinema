@@ -55,6 +55,7 @@ build the installer with `npm run dist:windows -w @spilledcinema/server-windows`
 - `src/service-worker`: starts the app offline. Pages always come from the server when it answers.
 - `src/lib/design`: the theme. `src/lib/ui`: the components. `src/lib/glass`: the glass material and the springs.
 - `src/lib/remote`: phones as a remote, and moving around with arrow keys on a TV.
+- `src/lib/remote/RemoteSetup.svelte`: learns any remote, button by button. `keys.ts` keeps what a browser can hear by itself; an infrared receiver needs the helper in [`../ir`](../ir/README.md).
 - `server`: the entry point. `fixtures`: a stand-in for `spilled/core` and `spilled/media`.
 
 ## Changing how it looks
