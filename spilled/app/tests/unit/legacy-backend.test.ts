@@ -369,3 +369,28 @@ describe('a long series', () => {
 		expect(scopes).toEqual([{ seasonNumber: 1 }]);
 	});
 });
+
+describe('names that saved titles go by', () => {
+	const backend = () =>
+		legacyBackend('http://legacy.local', (async (input: RequestInfo | URL, init?: RequestInit) => {
+			if (new URL(String(input)).pathname === '/api/provider-modules') return Response.json({ modules: [] });
+			// The legacy server puts its own name in front, and writes short episode codes.
+			const { slug } = JSON.parse(String(init?.body));
+			expect(slug).toBe('silo');
+			const players = [{ alias: 'a', provider: 'alpha', label: 'a', embedUrl: 'https://alpha.example/e/1' }];
+			return Response.json({ show: { slug: 'bombuj-silo', title: 'Silo', mediaType: 'serial', episodes: [
+				{ id: 'e1', seasonNumber: 1, episodeNumber: 2, episodeCode: 's1e2', players }
+			] } });
+		}) as typeof fetch);
+	const get = async (path: string) => (await backend().handle(new Request(`http://web.local/api/titles/bombuj/series/${path}`), ''))!;
+
+	it('are the same as in the libraries people already have', async () => {
+		for (const slug of ['silo', 'bombuj-silo']) {
+			const title = await (await get(slug)).json();
+			expect(title.slug).toBe('silo');
+			expect(title.seasons[0].episodes[0].code).toBe('s01e02');
+		}
+		expect(Object.keys((await (await get('silo/languages')).json()).episodes)).toEqual(['s01e02']);
+		for (const code of ['s01e02', 's1e2']) expect((await get(`silo/${code}/players`)).status).toBe(200);
+	});
+});

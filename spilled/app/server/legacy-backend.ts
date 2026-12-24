@@ -268,14 +268,26 @@ function feedItems(value: unknown) {
 	});
 }
 
+/** Sources write "s1e1" and "s01e01". Saved positions need one name for an episode. */
+function codeOf(episode: LegacyEpisode): string {
+	const code = episode.episodeCode || episode.id;
+	const [, s, e] = /^s(\d+)e(\d+)$/i.exec(code) ?? [];
+	return s && e ? `s${s.padStart(2, '0')}e${e.padStart(2, '0')}` : code;
+}
+
 function findEpisode(show: LegacyShow, code: string): LegacyEpisode | undefined {
 	return show.episodes.find(
 		(episode) =>
 			episode.episodeCode === code ||
+			codeOf(episode) === code ||
 			episode.id === code ||
 			(code === 'movie' && episode.seasonNumber === 0)
 	);
 }
+
+/** Imports put the source in front of its own names: "bombuj-matrix". */
+const plainSlug = (provider: string, slug: string) =>
+	slug.startsWith(`${provider}-`) ? slug.slice(provider.length + 1) : slug;
 
 /** The app skips a source that failed by its host, so every answer has to name it the same. */
 function hostOf(player: LegacyPlayer): string {
@@ -328,7 +340,7 @@ function mapPlayers(players: LegacyPlayer[]) {
 	});
 }
 
-function mapTitle(provider: string, kindValue: string, show: LegacyShow, providerLabel: string) {
+function mapTitle(provider: string, kindValue: string, slug: string, show: LegacyShow, providerLabel: string) {
 	const seasons = new Map<number, LegacyEpisode[]>();
 	for (const episode of show.episodes) {
 		const list = seasons.get(episode.seasonNumber) ?? [];
@@ -339,7 +351,8 @@ function mapTitle(provider: string, kindValue: string, show: LegacyShow, provide
 		provider,
 		providerLabel,
 		kind: kind(kindValue),
-		slug: show.slug,
+		// The name in its address, not the one the import gives it: saved titles go by it.
+		slug,
 		altTitle: show.altTitle,
 		...namesIn(show.title),
 		description: show.description,
@@ -350,7 +363,7 @@ function mapTitle(provider: string, kindValue: string, show: LegacyShow, provide
 			.map(([seasonNumber, episodes]) => ({
 				number: seasonNumber,
 				episodes: episodes.map((episode) => ({
-					code: episode.episodeCode || episode.id,
+					code: codeOf(episode),
 					number: episode.episodeNumber,
 					title: episode.episodeTitle,
 					language: episode.players[0]?.language || null,
@@ -604,7 +617,7 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 		if (languagesMatch && request.method === 'GET') {
 			const provider = decodeURIComponent(languagesMatch[1]!);
 			const kindValue = languagesMatch[2]!;
-			const slug = decodeURIComponent(languagesMatch[3]!);
+			const slug = plainSlug(provider, decodeURIComponent(languagesMatch[3]!));
 			const seasonParam = url.searchParams.get('season');
 			const season = seasonParam === null ? undefined : Number(seasonParam);
 			const show = await loadShow(
@@ -617,7 +630,7 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 			const episodes: Record<string, ReturnType<typeof language>[]> = {};
 			for (const episode of show.episodes) {
 				if (season !== undefined && Number.isFinite(season) && episode.seasonNumber !== season) continue;
-				const code = episode.episodeCode || episode.id;
+				const code = codeOf(episode);
 				episodes[code] = [...new Map(
 					episode.players.map((player) => {
 						const item = language(player.language);
@@ -632,14 +645,14 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 		if (titleMatch && request.method === 'GET') {
 			const provider = decodeURIComponent(titleMatch[1]!);
 			const kindValue = titleMatch[2]!;
-			const slug = decodeURIComponent(titleMatch[3]!);
+			const slug = plainSlug(provider, decodeURIComponent(titleMatch[3]!));
 			const code = titleMatch[4] ? decodeURIComponent(titleMatch[4]) : undefined;
 			const operation = titleMatch[5];
 			if (!code) {
 				const show = await loadShow(request, provider, kindValue, slug, { players: false });
 				const providers = await modules(request);
 				const label = providers.find((item) => item.moduleId === provider)?.displayName ?? provider;
-				return Response.json(mapTitle(provider, kindValue, show, label));
+				return Response.json(mapTitle(provider, kindValue, slug, show, label));
 			}
 			const { show, episode } = await loadEpisode(request, provider, kindValue, slug, code);
 			if (!episode) return responseError(404, 'This episode is not available.');

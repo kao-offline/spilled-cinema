@@ -89,11 +89,34 @@ describe('existing account backend with legacy providers', () => {
 	it('keeps provider and stream requests on the legacy backend', async () => {
 		const { backend, mediaHandle, fetcher } = fixture();
 		for (const path of ['/api/providers', '/api/search?q=example', '/api/titles/source/movie/example', '/api/download-full/browser-file?url=example']) {
-			const request = new Request('http://web.example' + path);
+			const request = new Request('http://web.example' + path, { headers: { cookie: 'session=member' } });
 			await backend.handle(request, '192.0.2.1');
 			expect(mediaHandle).toHaveBeenLastCalledWith(request, '192.0.2.1');
 		}
-		expect(fetcher).not.toHaveBeenCalled();
+		// Asked once who this is, not with every picture.
+		expect(fetcher).toHaveBeenCalledTimes(1);
+	});
+
+	it('gives sources and streams of a private server to nobody who is not signed in', async () => {
+		const { backend, mediaHandle } = fixture();
+		const get = async (path: string, cookie = '') =>
+			(await backend.handle(new Request(`http://web.example${path}`, { headers: { cookie } }), '192.0.2.1'))?.status;
+		for (const path of ['/api/feeds', '/api/search?q=x', '/api/image?url=x', '/api/download-full/browser-file?url=x', '/api/subtitle-proxy?url=x', '/media/abc', '/api/new-one']) {
+			expect(await get(path), path).toBe(401);
+		}
+		expect(mediaHandle).not.toHaveBeenCalled();
+		expect(await get('/health/live')).toBe(200);
+		expect(await get('/api/feeds', 'session=member')).toBe(200);
+		expect(await get('/api/feeds')).toBe(401);
+	});
+
+	it('leaves other servers, downloads and files to the account server', async () => {
+		const { backend, fetcher, mediaHandle } = fixture();
+		for (const path of ['/api/node/info', '/api/downloads', '/api/downloads/1', '/api/library', `/media/${'a1'.repeat(32)}`, '/remote']) {
+			await backend.handle(new Request(`http://web.example${path}`, { headers: { cookie: 'session=member' } }), '192.0.2.1');
+			expect(String(fetcher.mock.calls.at(-1)?.[0])).toBe(`http://accounts.example${path}`);
+		}
+		expect(mediaHandle).not.toHaveBeenCalled();
 	});
 
 	it('sends the owner\'s pages and the phone remote to the account server', async () => {
