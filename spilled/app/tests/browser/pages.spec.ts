@@ -36,8 +36,10 @@ test('Home recovers from a watchable failure and refreshes a stale cache without
 	await expect(page.getByRole('heading', { name: /New episodes/ })).toBeVisible();
 	await markTab(page);
 	const dock = page.getByRole('navigation', { name: 'Main' });
+	const recovered = page.waitForResponse((response) => new URL(response.url()).pathname === '/watchable' && response.status() === 200);
 	await dock.getByRole('link', { name: 'Explore' }).click();
 	await expect(page).toHaveURL('/explore');
+	await (await recovered).finished();
 	await expect.poll(() => watchableRequests).toBeGreaterThan(1);
 	await page.evaluate(() => {
 		const now = Date.now.bind(Date);

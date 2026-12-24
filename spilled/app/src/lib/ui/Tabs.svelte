@@ -77,7 +77,7 @@
 	.compact .line { width: 100%; }
 	.compact .item {
 		flex: 1 1 0;
-		min-width: 0;
+		min-width: var(--tab-width);
 		padding-inline: var(--space-s);
 		white-space: normal;
 		text-align: center;
@@ -140,6 +140,7 @@
 		background: none;
 	}
 	@media (max-width: 719px) {
+		.compact .item { min-width: 0; }
 		.fit.tabs {
 			width: 100%;
 		}
