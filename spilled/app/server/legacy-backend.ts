@@ -427,7 +427,7 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 
 		if (path === '/api/feeds' && request.method === 'GET') {
 			const list = await modules(request);
-			const result = await Promise.all(
+			const result = await Promise.allSettled(
 				list.flatMap((module) =>
 					module.capabilities.feeds.map(async (feed) => {
 						const answer = await requestLegacy('/api/provider-feed', 'POST', request, {
@@ -453,7 +453,10 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 					})
 				)
 			);
-			return Response.json(result.filter((feed) => feed.items.length > 0));
+			const feeds = result.flatMap((entry) => entry.status === 'fulfilled' ? [entry.value] : []);
+			const failure = result.find((entry) => entry.status === 'rejected');
+			if (!feeds.length && failure?.status === 'rejected') throw failure.reason;
+			return Response.json(feeds.filter((feed) => feed.items.length > 0));
 		}
 
 		const feedMatch = path.match(/^\/api\/feeds\/([^/]+)\/([^/]+)$/);

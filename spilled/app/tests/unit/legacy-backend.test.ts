@@ -98,6 +98,41 @@ function fakeLegacyServer() {
 }
 
 describe('legacy backend compatibility', () => {
+	it('keeps working Home feeds when another upstream feed fails', async () => {
+		const { fetcher } = fakeLegacyServer();
+		const backend = legacyBackend('http://127.0.0.1:8787', async (input, init) => {
+			const path = new URL(String(input)).pathname;
+			if (path === '/api/provider-modules') {
+				const response = await fetcher(input, init);
+				const data = await response.json();
+				data.modules[0].capabilities.feeds.push({ feedId: 'broken', title: 'Broken' });
+				return Response.json(data);
+			}
+			if (path === '/api/provider-feed' && JSON.parse(String(init?.body)).feedId === 'broken') {
+				return Response.json({ error: 'Upstream unavailable' }, { status: 500 });
+			}
+			return fetcher(input, init);
+		});
+		const response = await backend.handle(new Request('http://rewrite.local/api/feeds'), '127.0.0.1');
+		expect(response?.status).toBe(200);
+		expect(await response?.json()).toMatchObject([{
+			id: 'svetserialu:new-episodes', items: [{ title: 'New playable episode' }]
+		}]);
+	});
+
+	it('still reports an error when every upstream feed fails', async () => {
+		const { fetcher } = fakeLegacyServer();
+		const backend = legacyBackend('http://127.0.0.1:8787', async (input, init) => {
+			if (new URL(String(input)).pathname === '/api/provider-feed') {
+				return Response.json({ error: 'Upstream unavailable' }, { status: 503 });
+			}
+			return fetcher(input, init);
+		});
+		const response = await backend.handle(new Request('http://rewrite.local/api/feeds'), '127.0.0.1');
+		expect(response?.status).toBe(502);
+		expect(await response?.json()).toMatchObject({ error: expect.stringContaining('failed (503)') });
+	});
+
 	it('keeps only playable search results and resolves a source through the legacy player', async () => {
 		const { calls, fetcher } = fakeLegacyServer();
 		const backend = legacyBackend('http://127.0.0.1:8787', fetcher);
