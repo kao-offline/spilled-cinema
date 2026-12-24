@@ -90,3 +90,37 @@ test('the player answers to the remote', async ({ page, world }) => {
 	await page.keyboard.press('Enter');
 	await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
 });
+
+test.describe('switched on from the settings', () => {
+	test('the dock becomes the rail, also after scrolling changed its size', async ({ page, world, context, baseURL }, testInfo) => {
+		await context.addCookies([{ name: 'spilled_tv', value: 'off', url: baseURL! }]);
+		await world.signIn();
+		await open(page, '/');
+		const dock = page.getByRole('navigation', { name: 'Main' });
+		const before = (await dock.boundingBox())!;
+		expect(before.width).toBeGreaterThan(before.height);
+		await page.mouse.move(960, 500);
+		await page.mouse.wheel(0, 600);
+		await expect.poll(async () => (await dock.boundingBox())!.width).toBeLessThan(before.width - 20);
+
+		await dock.getByRole('link', { name: 'Account' }).click();
+		await page.getByRole('main').getByRole('link', { name: 'Settings' }).click();
+		const popup = page.getByRole('dialog', { name: 'Settings' });
+		await popup.getByRole('link', { name: 'Devices' }).click();
+		await popup.getByText('TV mode').click();
+		await expect(page.locator('html')).toHaveAttribute('data-size', 'tv');
+
+		const rail = async () => (await dock.boundingBox())!;
+		await expect.poll(async () => (await rail()).height > (await rail()).width).toBe(true);
+		expect((await rail()).x + (await rail()).width).toBeLessThan(400);
+		// Every place and its label fits inside.
+		const box = await rail();
+		for (const link of await dock.getByRole('link').all()) {
+			const item = (await link.boundingBox())!;
+			expect(item.y).toBeGreaterThanOrEqual(box.y);
+			expect(item.y + item.height).toBeLessThanOrEqual(box.y + box.height + 1);
+			expect(await link.locator('span.type-dock').evaluate((e) => [e.scrollWidth <= e.clientWidth, getComputedStyle(e).opacity])).toEqual([true, '1']);
+		}
+		await page.screenshot({ path: testInfo.outputPath('tv-switched.png') });
+	});
+});

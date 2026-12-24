@@ -26,10 +26,10 @@ export default defineConfig({
 	],
 	projects: [
 		// Chrome itself: Playwright's Chromium has no H.264 or AAC.
-		{ name: 'desktop', use: { ...devices['Desktop Chrome'], channel: 'chrome' } },
+		{ name: 'desktop', testIgnore: 'dock.spec.ts', use: { ...devices['Desktop Chrome'], channel: 'chrome' } },
 		{
 			name: 'phone',
-			testMatch: ['pages.spec.ts', 'player.spec.ts', 'glass.spec.ts', 'settings.spec.ts', 'search.spec.ts'],
+			testMatch: ['dock.spec.ts', 'pages.spec.ts', 'player.spec.ts', 'glass.spec.ts', 'settings.spec.ts', 'search.spec.ts'],
 			use: { ...devices['Pixel 7'], channel: 'chrome' }
 		},
 		{

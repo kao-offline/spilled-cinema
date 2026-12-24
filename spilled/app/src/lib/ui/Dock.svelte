@@ -33,6 +33,7 @@
 	const mix = (from: number, to: number, part: number) => from + (to - from) * part;
 
 	function step(seconds: number): boolean {
+		if (isTv()) return false;
 		const moving = small.step(seconds);
 		if (!dock) return false;
 		const part = small.value;
@@ -42,6 +43,54 @@
 		dock.style.setProperty('--now-item', `${item}px`);
 		glass?.shape(item * places.length + 2 * px('dock-pad'), height, height / 2);
 		return moving;
+	}
+
+	/** How far a finger may slip and still mean the place it pressed. */
+	const SLIP = 48;
+
+	/**
+	 * A finger opens the place it pressed when it lifts. Waiting for the browser's click loses
+	 * taps: it drops them when the finger slips, or when the page was still gliding.
+	 */
+	function taps(element: HTMLElement) {
+		let pressed: { id: number; x: number; y: number; link: HTMLElement } | undefined;
+		/** Until when the browser's own click for the same tap may still come. */
+		let answered = 0;
+		const down = (event: PointerEvent) => {
+			if (event.pointerType !== 'touch' || !event.isPrimary) return;
+			// Also beside the icons, so the small dock is no harder to hit.
+			const away = (link: HTMLElement) => {
+				const { left, width } = link.getBoundingClientRect();
+				return Math.abs(event.clientX - left - width / 2);
+			};
+			const links = [...element.querySelectorAll<HTMLElement>('a')].sort((a, b) => away(a) - away(b));
+			pressed = links[0] && { id: event.pointerId, x: event.clientX, y: event.clientY, link: links[0] };
+		};
+		const up = (event: PointerEvent) => {
+			if (event.pointerId !== pressed?.id) return;
+			const { x, y, link } = pressed;
+			pressed = undefined;
+			if (Math.hypot(event.clientX - x, event.clientY - y) > SLIP) return;
+			link.click();
+			answered = performance.now() + 500;
+		};
+		const cancel = () => (pressed = undefined);
+		const click = (event: MouseEvent) => {
+			if (!event.isTrusted || performance.now() > answered) return;
+			answered = 0;
+			event.preventDefault();
+			event.stopPropagation();
+		};
+		element.addEventListener('pointerdown', down);
+		element.addEventListener('click', click, true);
+		addEventListener('pointerup', up);
+		addEventListener('pointercancel', cancel);
+		return () => {
+			element.removeEventListener('pointerdown', down);
+			element.removeEventListener('click', click, true);
+			removeEventListener('pointerup', up);
+			removeEventListener('pointercancel', cancel);
+		};
 	}
 
 	onMount(() => {
@@ -72,7 +121,7 @@
 	});
 </script>
 
-<div class={['dock', { open }]} bind:this={dock}>
+<div class={['dock', { open }]} bind:this={dock} {@attach taps}>
 	<Glass as="nav" aria-label="Main" radius="var(--dock-radius)" bind:this={glass} highlight={LOOK.highlight} floats pressable>
 		<div class={['places', { moving: slide.moving }]} bind:this={box}>
 			{#if slide.moving}<Droplet highlight={LOOK.highlight} bind:this={slide.view} />{/if}
@@ -98,6 +147,8 @@
 		bottom: max(var(--dock-edge), env(safe-area-inset-bottom));
 		left: 50%;
 		transform: translateX(-50%);
+		/* A finger on it never scrolls the page. */
+		touch-action: none;
 		user-select: none;
 		-webkit-user-select: none;
 	}
@@ -158,6 +209,12 @@
 		flex-direction: column;
 		height: auto;
 	}
+	/* A desktop scroll animation may have left inline dimensions before TV mode was enabled. */
+	:global([data-size='tv']) .dock :global(nav) {
+		width: fit-content !important;
+		height: auto !important;
+		border-radius: var(--dock-radius) !important;
+	}
 	:global([data-size='tv']) a {
 		justify-content: start;
 		height: var(--dock-height);
@@ -167,6 +224,8 @@
 	:global([data-size='tv']) span {
 		max-width: 100%;
 		max-height: none;
+		margin-left: var(--dock-label-gap);
+		margin-top: 0;
 		opacity: 1;
 	}
 </style>
