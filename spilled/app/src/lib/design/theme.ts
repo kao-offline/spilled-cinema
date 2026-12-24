@@ -184,6 +184,7 @@ export const LENGTHS = {
 
 	/* Dock */
 	'dock-edge': [12, 24, 60],
+	'dock-radius': ['var(--pill)', 'var(--pill)', 32],
 	'dock-icon': [22, 22, 42],
 	/** Between the icon and its name: beside it, and below it. */
 	'dock-label-gap': [0, 10, 18],

@@ -1,4 +1,5 @@
 import { moveFocus, type Direction } from './spatial.ts';
+import { px } from '../design/size.ts';
 
 /** Focus state for the TV's persistent left navigation. */
 class TvDock {
@@ -39,6 +40,8 @@ export function step(direction: Direction): boolean {
 	}
 	const main = document.querySelector('main');
 	if (direction === 'left' && main?.contains(now)) {
+		const edge = main.getBoundingClientRect().left + parseFloat(getComputedStyle(main).paddingLeft);
+		if (now && now.getBoundingClientRect().left <= edge + px('dock-pad')) return show(now);
 		if (moveFocus(direction, main)) return true;
 		return show(now ?? undefined);
 	}

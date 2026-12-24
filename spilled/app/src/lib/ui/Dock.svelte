@@ -73,7 +73,7 @@
 </script>
 
 <div class={['dock', { open }]} bind:this={dock}>
-	<Glass as="nav" aria-label="Main" bind:this={glass} highlight={LOOK.highlight} floats pressable>
+	<Glass as="nav" aria-label="Main" radius="var(--dock-radius)" bind:this={glass} highlight={LOOK.highlight} floats pressable>
 		<div class={['places', { moving: slide.moving }]} bind:this={box}>
 			{#if slide.moving}<Droplet highlight={LOOK.highlight} bind:this={slide.view} />{/if}
 			{#each places as { href, label, icon } (href)}
