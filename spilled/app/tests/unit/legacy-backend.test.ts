@@ -98,6 +98,40 @@ function fakeLegacyServer() {
 }
 
 describe('legacy backend compatibility', () => {
+	it('deduplicates repeated episodes in Home and paged feeds', async () => {
+		const { fetcher } = fakeLegacyServer();
+		const backend = legacyBackend('http://127.0.0.1:8787', async (input, init) => {
+			const response = await fetcher(input, init);
+			if (new URL(String(input)).pathname !== '/api/provider-feed') return response;
+			const data = await response.json();
+			data.items.push({ ...data.items[0] });
+			return Response.json(data);
+		});
+		const home = await backend.handle(new Request('http://rewrite.local/api/feeds'), '127.0.0.1');
+		expect((await home?.json())[0].items).toHaveLength(1);
+		const page = await backend.handle(new Request('http://rewrite.local/api/feeds/svetserialu/new-episodes'), '127.0.0.1');
+		expect((await page?.json()).items).toHaveLength(1);
+	});
+
+	it('forwards provider images through the existing byte proxy', async () => {
+		const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(new Uint8Array([1, 2, 3]), {
+			headers: { 'content-type': 'image/jpeg', 'content-length': '3', 'content-disposition': 'attachment' }
+		}));
+		const backend = legacyBackend('http://127.0.0.1:8787', fetcher);
+		const response = await backend.handle(new Request('http://rewrite.local/api/image?url=https%3A%2F%2Fimages.example%2Fposter.jpg'), '127.0.0.1');
+		expect(String(fetcher.mock.calls[0]?.[0])).toBe('http://127.0.0.1:8787/api/download-full/browser-file?url=https%3A%2F%2Fimages.example%2Fposter.jpg');
+		expect(response?.headers.get('content-type')).toBe('image/jpeg');
+		expect(response?.headers.get('content-disposition')).toBeNull();
+		expect(response?.headers.get('x-content-type-options')).toBe('nosniff');
+		expect([...new Uint8Array(await response!.arrayBuffer())]).toEqual([1, 2, 3]);
+	});
+
+	it('rejects HTML returned for a provider image', async () => {
+		const backend = legacyBackend('http://127.0.0.1:8787', async () => new Response('<script>bad()</script>', { headers: { 'content-type': 'text/html' } }));
+		const response = await backend.handle(new Request('http://rewrite.local/api/image?url=https%3A%2F%2Fimages.example%2Fposter.jpg'), '127.0.0.1');
+		expect(response?.status).toBe(502);
+	});
+
 	it('keeps working Home feeds when another upstream feed fails', async () => {
 		const { fetcher } = fakeLegacyServer();
 		const backend = legacyBackend('http://127.0.0.1:8787', async (input, init) => {

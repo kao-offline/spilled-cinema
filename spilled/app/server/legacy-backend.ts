@@ -232,6 +232,17 @@ function asLegacyItem(value: unknown): LegacyItem {
 	};
 }
 
+function feedItems(value: unknown) {
+	const items = array(value).map(asLegacyItem).filter(playable).map(mapFeedItem);
+	const seen = new Set<string>();
+	return items.filter((item) => {
+		const key = JSON.stringify([item.provider, item.kind, item.slug, item.code ?? '']);
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
+}
+
 function findEpisode(show: LegacyShow, code: string): LegacyEpisode | undefined {
 	return show.episodes.find(
 		(episode) =>
@@ -442,10 +453,7 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 							throw new Error(`Legacy feed ${module.moduleId}/${feed.feedId} failed (${answer.response.status}).`);
 						}
 						const data = object(answer.data);
-						const items = array(data.items)
-							.map(asLegacyItem)
-							.filter(playable)
-							.map(mapFeedItem);
+						const items = feedItems(data.items);
 						return {
 							id: `${module.moduleId}:${feed.feedId}`,
 							title: `${module.displayName} · ${feed.title}`,
@@ -476,7 +484,7 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 			const data = object(answer.data);
 			const cursor = text(data.continueCursor);
 			return Response.json({
-				items: array(data.items).map(asLegacyItem).filter(playable).map(mapFeedItem),
+				items: feedItems(data.items),
 				next: cursor ? number(Number(cursor)) + 1 : null
 			});
 		}
@@ -617,16 +625,29 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 			}
 		}
 
-		if (path.startsWith('/api/download-full/') || path === '/api/subtitle-proxy' || path.startsWith('/media/')) {
+		if (path === '/api/image' || path.startsWith('/api/download-full/') || path === '/api/subtitle-proxy' || path.startsWith('/media/')) {
+			if (path === '/api/image' && !['GET', 'HEAD'].includes(request.method)) {
+				return responseError(405, 'Method not allowed.');
+			}
 			const headers = new Headers(request.headers);
 			for (const name of ['connection', 'host', 'origin', 'transfer-encoding', 'upgrade']) headers.delete(name);
-			return fetcher(new URL(`${path}${url.search}`, base), {
+			const target = path === '/api/image' ? '/api/download-full/browser-file' : path;
+			const response = await fetcher(new URL(`${target}${url.search}`, base), {
 				method: request.method,
 				headers,
 				body: request.body,
 				signal: request.signal,
 				...(request.body ? { duplex: 'half' } : {})
 			} as RequestInit);
+			if (path !== '/api/image' || !response.ok) return response;
+			if (!/^image\/(?:jpeg|png|gif|webp|avif)(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')) {
+				await response.body?.cancel();
+				return responseError(502, 'The image source did not return a supported image.');
+			}
+			const imageHeaders = new Headers(response.headers);
+			imageHeaders.delete('content-disposition');
+			imageHeaders.set('x-content-type-options', 'nosniff');
+			return new Response(response.body, { status: response.status, headers: imageHeaders });
 		}
 
 		if (path.startsWith('/api/')) return notAvailable(path);
