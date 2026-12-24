@@ -19,6 +19,7 @@
 	import { pageMenu } from '#lib/ui/menu.svelte.ts';
 	import { DOCK, dockPlace, hasLogo, sourceTabs } from '#lib/ui/navigation.ts';
 	import Notice from '#lib/ui/Notice.svelte';
+	import SearchPalette from '#lib/ui/SearchPalette.svelte';
 	import TopBar from '#lib/ui/TopBar.svelte';
 	import { finder } from '#lib/watchable.ts';
 
@@ -35,6 +36,7 @@
 	const sources = $derived(sourceTabs(data.providers?.data));
 
 	let menu = $state(false);
+	let searchOpen = $state(false);
 	let MoreMenu = $state.raw<(typeof import('#lib/ui/MoreMenu.svelte'))['default']>();
 	const readyMenu = () => void import('#lib/ui/MoreMenu.svelte').then((m) => (MoreMenu = m.default), () => (menu = false));
 
@@ -130,7 +132,19 @@
 				await pairScreen().catch(() => {});
 			});
 		}
-		const keys = (event: KeyboardEvent) => isTv() && !watching && tv?.arrowKey(event);
+		const keys = (event: KeyboardEvent) => {
+			if (
+				(event.metaKey || event.ctrlKey) &&
+				event.key.toLowerCase() === 'k' &&
+				allowed &&
+				!watching
+			) {
+				event.preventDefault();
+				searchOpen = !searchOpen;
+				return;
+			}
+			if (isTv() && !watching) tv?.arrowKey(event);
+		};
 		addEventListener('keydown', keys);
 		const stopPrefetch = prefetchOnIntent();
 		return () => {
@@ -146,6 +160,7 @@
 
 	afterNavigate(({ shallow }) => {
 		menu = false;
+		searchOpen = false;
 		if (shallow) return;
 		void toMain();
 	});
@@ -188,6 +203,7 @@
 		{sources}
 		source={going.startsWith('/source/') ? going : going === '/' ? '/' : undefined}
 		menuOpen={menu}
+		onsearch={() => (searchOpen = true)}
 		onmenu={() => {
 			readyMenu();
 			menu = true;
@@ -208,3 +224,7 @@
 {/if}
 
 <Notice notice={notices.current} onclose={() => notices.hide()} />
+
+{#if searchOpen && allowed}
+	<SearchPalette providers={data.providers?.data} vault={data.vault} onclose={() => (searchOpen = false)} />
+{/if}

@@ -42,7 +42,7 @@ export const itemCard = (item: LibraryItem): Card => ({
 });
 export const itemStill = (item: LibraryItem): Card => ({
 	...itemCard(item),
-	image: item.backdrop ?? item.poster
+	image: item.bannerLogo ?? item.backdrop ?? item.poster
 });
 
 const minutes = (seconds: number) => Math.max(1, Math.round(seconds / 60));

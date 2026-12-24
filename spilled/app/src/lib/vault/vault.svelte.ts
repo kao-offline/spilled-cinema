@@ -89,6 +89,7 @@ export class Vault {
 	#sending: Promise<void> | undefined;
 	#sendingProgress: Promise<void> | undefined;
 	#attempts = { list: 0, progress: 0 };
+	#listPatchUnsupported = false;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	/** Unsent changes from the last visit are still being read; nothing may be sent yet. */
 	#restoring = false;
@@ -348,19 +349,38 @@ export class Vault {
 			// What changes depends on what is there, so the server's copy comes first.
 			if (!this.loaded) this.#accept(await this.#state(profile));
 			if (this.#profile !== profile) return;
-			// Only the changed titles go out: another device may be saving others right now.
-			const patch = listPatch(this.#baseList, batch.reduce(applyOp, this.#baseList));
+			let nextList = batch.reduce(applyOp, this.#baseList);
+			// Prefer a patch; a full-list legacy server must be re-read before replacement.
+			const patch = listPatch(this.#baseList, nextList);
 			if (patch.set.length || patch.remove.length) {
-				await request(this.#fetch, `/api/profiles/${profile}/list`, {
-					method: 'PATCH',
-					body: patch
-				});
+				if (!this.#listPatchUnsupported) {
+					try {
+						await request(this.#fetch, `/api/profiles/${profile}/list`, {
+							method: 'PATCH',
+							body: patch
+						});
+					} catch (cause) {
+						if (!(cause instanceof ApiError) || cause.status !== 405) throw cause;
+						this.#listPatchUnsupported = true;
+					}
+				}
+				if (this.#listPatchUnsupported) {
+					const latest = await this.#state(profile);
+					if (this.#profile !== profile) return;
+					nextList = batch.reduce(applyOp, latest.list);
+					if (nextList !== latest.list) {
+						await request(this.#fetch, `/api/profiles/${profile}/list`, {
+							method: 'PUT',
+							body: nextList
+						});
+					}
+				}
 			}
 			if (this.#profile !== profile) return;
 			this.#ops = this.#ops.slice(batch.length);
 			this.#attempts.list = 0;
 			this.#saves++;
-			this.#baseList = batch.reduce(applyOp, this.#baseList);
+			this.#baseList = nextList;
 			this.#save();
 			this.#savePending();
 		} catch (cause) {

@@ -44,6 +44,13 @@ export const sourceTabs = (providers: readonly Provider[] | undefined): Tab[] =>
 		id: `/source/${id}`,
 		label,
 		href: `/source/${id}`,
-		icon: (id === 'library' ? 'hard-drive' : 'layers') as IconName
+		icon: sourceIcon(id)
 	}))
 ];
+
+function sourceIcon(id: string): IconName {
+	if (id === 'library') return 'hard-drive';
+	if (id === 'svetserialu') return 'svetserialu';
+	if (id === 'bombuj') return 'bombuj';
+	return 'layers';
+}

@@ -1,5 +1,12 @@
 import type { FeedItem, FeedPage, Query } from './api/index.ts';
 
+export const KIND_FILTERS = [
+	{ id: 'all', title: 'All' },
+	{ id: 'movie', title: 'Films' },
+	{ id: 'series', title: 'Series' }
+] as const;
+export type KindFilter = (typeof KIND_FILTERS)[number]['id'];
+
 export const AUDIO_FILTERS = [
 	{ id: 'all', title: 'All' },
 	{ id: 'subtitles', title: 'Subtitles' },
@@ -13,7 +20,16 @@ export const ANIME_FILTERS = [
 export type AudioFilter = (typeof AUDIO_FILTERS)[number]['id'];
 export type AnimeFilter = (typeof ANIME_FILTERS)[number]['id'];
 
-export const matches = (item: FeedItem, audio: AudioFilter, anime: AnimeFilter) =>
+export const matchesKind = (item: Pick<FeedItem, 'kind'>, kind: KindFilter) =>
+	kind === 'all' || item.kind === kind;
+
+export const matches = (
+	item: FeedItem,
+	audio: AudioFilter,
+	anime: AnimeFilter,
+	kind: KindFilter = 'all'
+) =>
+	matchesKind(item, kind) &&
 	(audio === 'all' || Boolean(item.audio?.includes(audio))) &&
 	(anime === 'all' || Boolean(item.anime) === (anime === 'anime'));
 

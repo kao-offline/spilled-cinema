@@ -1,0 +1,640 @@
+import type { Backend } from './backend.ts';
+
+type ObjectValue = Record<string, unknown>;
+type LegacyPlayer = {
+	alias: string;
+	provider: string;
+	label: string;
+	language?: string;
+	sourcePageUrl?: string;
+	embedUrl: string;
+	subtitlesUrl?: string;
+	streamUrl?: string;
+	streamType?: 'hls' | 'mp4' | 'dash' | 'embed' | 'unknown';
+	streamRefererUrl?: string;
+	resolvedAt?: number;
+};
+type LegacyEpisode = {
+	id: string;
+	seasonNumber: number;
+	episodeNumber: number | null;
+	episodeCode: string | null;
+	episodeTitle: string | null;
+	players: LegacyPlayer[];
+	selectedPlayerAlias: string;
+	durationSeconds?: number;
+};
+type LegacyShow = {
+	slug: string;
+	title: string;
+	altTitle?: string | null;
+	description?: string | null;
+	years?: string | null;
+	mediaType?: 'movie' | 'serial';
+	posterUrl?: string | null;
+	backdropUrl?: string | null;
+	availableSeasons?: number[];
+	episodes: LegacyEpisode[];
+};
+type LegacyItem = {
+	title: string;
+	slug: string;
+	importSlug?: string;
+	provider: string;
+	mediaType: 'movie' | 'serial';
+	posterUrl?: string | null;
+	yearLabel?: string | null;
+	year?: string | null;
+	availableNow?: boolean;
+	availability?: string;
+	episode?: { episodeCode?: string | null; episodeTitle?: string | null };
+	audioBuckets?: string[];
+};
+type LegacyModule = {
+	moduleId: string;
+	displayName: string;
+	status?: string;
+	capabilities: {
+		import?: boolean;
+		player?: boolean;
+		search?: boolean;
+		feeds: { feedId: string; title: string; itemGranularity?: string }[];
+	};
+};
+type LegacyAnswer = { response: Response; data: unknown };
+
+const language = (value?: string | null) => {
+	const label = value?.trim() || 'Default';
+	return { id: label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), label };
+};
+
+function object(value: unknown): ObjectValue {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+		throw new Error('The legacy server returned an invalid response.');
+	}
+	return value as ObjectValue;
+}
+
+function array(value: unknown): unknown[] {
+	return Array.isArray(value) ? value : [];
+}
+
+function text(value: unknown, fallback = ''): string {
+	return typeof value === 'string' ? value : fallback;
+}
+
+function number(value: unknown, fallback = 0): number {
+	return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function responseError(status: number, error: string, code?: string): Response {
+	return Response.json({ error, ...(code ? { code } : {}) }, { status });
+}
+
+function notAvailable(path: string): Response {
+	return responseError(501, `The legacy server does not support ${path}.`, 'not_available');
+}
+
+function kind(value: string | undefined): 'movie' | 'series' {
+	return value === 'movie' ? 'movie' : 'series';
+}
+
+function legacyMediaType(value: string): 'movie' | 'serial' {
+	return value === 'movie' ? 'movie' : 'serial';
+}
+
+function legacyPlayer(value: unknown): LegacyPlayer | undefined {
+	const item = object(value);
+	const alias = text(item.alias);
+	const embedUrl = text(item.embedUrl);
+	if (!alias || !embedUrl) return undefined;
+	return {
+		alias,
+		provider: text(item.provider),
+		label: text(item.label, alias),
+		language: text(item.language) || undefined,
+		sourcePageUrl: text(item.sourcePageUrl) || undefined,
+		embedUrl,
+		subtitlesUrl: text(item.subtitlesUrl) || undefined,
+		streamUrl: text(item.streamUrl) || undefined,
+		streamType: ['hls', 'mp4', 'dash', 'embed', 'unknown'].includes(text(item.streamType))
+			? (text(item.streamType) as LegacyPlayer['streamType'])
+			: undefined,
+		streamRefererUrl: text(item.streamRefererUrl) || undefined,
+		resolvedAt: number(item.resolvedAt) || undefined
+	};
+}
+
+function legacyShow(value: unknown): LegacyShow {
+	const item = object(value);
+	const episodes = array(item.episodes).map((raw): LegacyEpisode | undefined => {
+		const episode = object(raw);
+		const id = text(episode.id);
+		if (!id) return undefined;
+		return {
+			id,
+			seasonNumber: number(episode.seasonNumber),
+			episodeNumber:
+				typeof episode.episodeNumber === 'number' ? episode.episodeNumber : null,
+			episodeCode: text(episode.episodeCode) || null,
+			episodeTitle: text(episode.episodeTitle) || null,
+			players: array(episode.players)
+				.map(legacyPlayer)
+				.filter((player): player is LegacyPlayer => player !== undefined),
+			selectedPlayerAlias: text(episode.selectedPlayerAlias),
+			durationSeconds:
+				typeof episode.durationSeconds === 'number' ? episode.durationSeconds : undefined
+		};
+	});
+	const slug = text(item.slug);
+	const title = text(item.title);
+	if (!slug || !title) throw new Error('The legacy server returned an incomplete title.');
+	return {
+		slug,
+		title,
+		altTitle: text(item.altTitle) || null,
+		description: text(item.description) || null,
+		years: text(item.years) || null,
+		mediaType: item.mediaType === 'movie' ? 'movie' : 'serial',
+		posterUrl: text(item.posterUrl) || null,
+		backdropUrl: text(item.backdropUrl) || null,
+		availableSeasons: array(item.availableSeasons).filter(
+			(season): season is number => typeof season === 'number'
+		),
+		episodes: episodes.filter((episode): episode is LegacyEpisode => episode !== undefined)
+	};
+}
+
+function playable(item: LegacyItem): boolean {
+	return item.availableNow === true && item.availability !== 'unavailable';
+}
+
+function mapSearchHit(item: LegacyItem) {
+	return {
+		provider: item.provider,
+		kind: kind(item.mediaType),
+		slug: item.importSlug || item.slug,
+		title: item.title,
+		years: item.yearLabel || item.year || null,
+		poster: item.posterUrl || null,
+		playable: playable(item)
+	};
+}
+
+function mapFeedItem(item: LegacyItem) {
+	return {
+		provider: item.provider,
+		kind: kind(item.mediaType),
+		slug: item.importSlug || item.slug,
+		title: item.title,
+		image: item.posterUrl || null,
+		code: item.episode?.episodeCode || undefined,
+		note: item.episode?.episodeTitle || undefined,
+		audio: array(item.audioBuckets).filter(
+			(bucket): bucket is 'dubbing' | 'subtitles' =>
+				bucket === 'dubbing' || bucket === 'subtitles'
+		)
+	};
+}
+
+function asLegacyItem(value: unknown): LegacyItem {
+	const item = object(value);
+	if (
+		typeof item.title !== 'string' ||
+		typeof item.slug !== 'string' ||
+		typeof item.provider !== 'string'
+	) {
+		throw new Error('The legacy server returned an invalid title result.');
+	}
+	const episode = item.episode && typeof item.episode === 'object'
+		? (item.episode as ObjectValue)
+		: undefined;
+	return {
+		title: item.title,
+		slug: item.slug,
+		importSlug: text(item.importSlug) || undefined,
+		provider: item.provider,
+		mediaType: item.mediaType === 'movie' ? 'movie' : 'serial',
+		posterUrl: text(item.posterUrl) || null,
+		yearLabel: text(item.yearLabel) || null,
+		year: text(item.year) || null,
+		availableNow: item.availableNow === true,
+		availability: text(item.availability),
+		episode: episode
+			? {
+					episodeCode: text(episode.episodeCode) || null,
+					episodeTitle: text(episode.episodeTitle) || null
+				}
+			: undefined,
+		audioBuckets: array(item.audioBuckets).filter(
+			(bucket): bucket is string => typeof bucket === 'string'
+		)
+	};
+}
+
+function findEpisode(show: LegacyShow, code: string): LegacyEpisode | undefined {
+	return show.episodes.find(
+		(episode) =>
+			episode.episodeCode === code ||
+			episode.id === code ||
+			(code === 'movie' && episode.seasonNumber === 0)
+	);
+}
+
+function mapPlayers(players: LegacyPlayer[]) {
+	return players.map((player) => {
+		let host = player.provider || 'source';
+		try {
+			host = new URL(player.embedUrl).hostname.replace(/^www\./, '');
+		} catch {
+			// Keep the provider name for player URLs that are not absolute.
+		}
+		return {
+			id: player.alias,
+			provider: player.provider,
+			providerLabel: player.provider,
+			host,
+			hostLabel: host,
+			language: language(player.language),
+			subtitles: player.subtitlesUrl
+				? [{ label: 'Subtitles', url: `/api/subtitle-proxy?url=${encodeURIComponent(player.subtitlesUrl)}`, default: true }]
+				: []
+		};
+	});
+}
+
+function mapTitle(provider: string, kindValue: string, show: LegacyShow, providerLabel: string) {
+	const seasons = new Map<number, LegacyEpisode[]>();
+	for (const episode of show.episodes) {
+		const list = seasons.get(episode.seasonNumber) ?? [];
+		list.push(episode);
+		seasons.set(episode.seasonNumber, list);
+	}
+	return {
+		provider,
+		providerLabel,
+		kind: kind(kindValue),
+		slug: show.slug,
+		title: show.title,
+		altTitle: show.altTitle,
+		description: show.description,
+		years: show.years,
+		poster: show.posterUrl,
+		seasons: [...seasons.entries()]
+			.sort(([left], [right]) => left - right)
+			.map(([seasonNumber, episodes]) => ({
+				number: seasonNumber,
+				episodes: episodes.map((episode) => ({
+					code: episode.episodeCode || episode.id,
+					number: episode.episodeNumber,
+					title: episode.episodeTitle,
+					language: episode.players[0]?.language || null,
+					playable: episode.players.length > 0
+				}))
+			})),
+		alternatives: [],
+		playable: show.episodes.some((episode) => episode.players.length > 0)
+	};
+}
+
+export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch = globalThis.fetch): Backend {
+	const base = new URL(origin);
+	const imported = new Map<string, { at: number; promise: Promise<LegacyShow> }>();
+
+	async function requestLegacy(
+		path: string,
+		method: string,
+		request: Request,
+		body?: unknown
+	): Promise<LegacyAnswer> {
+		const headers = new Headers({ accept: 'application/json' });
+		const authorization = request.headers.get('authorization');
+		if (authorization) headers.set('authorization', authorization);
+		if (body !== undefined) headers.set('content-type', 'application/json');
+		const response = await fetcher(new URL(path, base), {
+			method,
+			headers,
+			...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+			signal: request.signal
+		});
+		const raw = await response.text();
+		let data: unknown;
+		try {
+			data = raw ? JSON.parse(raw) : undefined;
+		} catch {
+			throw new Error('The legacy server returned a non-JSON API response.');
+		}
+		return { response, data };
+	}
+
+	async function modules(request: Request): Promise<LegacyModule[]> {
+		const answer = await requestLegacy('/api/provider-modules', 'GET', request);
+		if (!answer.response.ok) throw new Error(`Legacy provider discovery failed (${answer.response.status}).`);
+		return array(object(answer.data).modules).map((raw) => {
+			const item = object(raw);
+			const capabilities = object(item.capabilities);
+			return {
+				moduleId: text(item.moduleId),
+				displayName: text(item.displayName, text(item.moduleId)),
+				status: text(item.status),
+				capabilities: {
+					import: capabilities.import === true,
+					player: capabilities.player === true,
+					search: capabilities.search === true,
+					feeds: array(capabilities.feeds).map((entry) => {
+						const feed = object(entry);
+						return {
+							feedId: text(feed.feedId),
+							title: text(feed.title, text(feed.feedId)),
+							itemGranularity: text(feed.itemGranularity)
+						};
+					})
+				}
+			};
+		}).filter((module) => module.moduleId && module.status !== 'disabled');
+	}
+
+	async function loadShow(
+		request: Request,
+		provider: string,
+		kindValue: string,
+		slug: string
+	): Promise<LegacyShow> {
+		const key = `${provider}:${kindValue}:${slug}`;
+		const prior = imported.get(key);
+		if (prior && Date.now() - prior.at < 60_000) return prior.promise;
+		const promise = requestLegacy('/api/provider-import', 'POST', request, {
+			moduleId: provider,
+			slug,
+			mediaType: legacyMediaType(kindValue)
+		}).then((answer) => {
+			if (!answer.response.ok) {
+				throw new Error(`Legacy provider import failed (${answer.response.status}).`);
+			}
+			return legacyShow(object(answer.data).show);
+		});
+		imported.set(key, { at: Date.now(), promise });
+		try {
+			return await promise;
+		} catch (cause) {
+			imported.delete(key);
+			throw cause;
+		}
+	}
+
+	async function handle(request: Request): Promise<Response | null> {
+		const url = new URL(request.url);
+		const path = url.pathname;
+
+		if (path === '/api/session' && request.method === 'GET') {
+			const status = await requestLegacy('/api/status', 'GET', request);
+			const statusObject = status.data && typeof status.data === 'object'
+				? (status.data as ObjectValue)
+				: {};
+			return Response.json({
+				setup: false,
+				account: null,
+				mode: 'public',
+				guest: true,
+				capabilities: { search: true, stream: true, library: true, relay: false },
+				nodeName: text(statusObject.nodeName, 'Local Spilled Server')
+			});
+		}
+
+		if (path === '/api/status' && request.method === 'GET') {
+			const answer = await requestLegacy('/api/status', 'GET', request);
+			if (!answer.response.ok) return Response.json(answer.data, { status: answer.response.status });
+			const value = object(answer.data);
+			return Response.json({
+				service: text(value.service, 'Spilled Cinema'),
+				version: text(value.version, 'legacy'),
+				nodeName: text(value.nodeName, 'Local Spilled Server'),
+				mode: value.mode === 'private' ? 'private' : 'public',
+				publicUrl: text(value.publicUrl) || null,
+				tunnelError: text(value.tunnelError) || null
+			});
+		}
+
+		if (path === '/api/providers' && request.method === 'GET') {
+			const list = await modules(request);
+			return Response.json(list.map((module) => ({
+				id: module.moduleId,
+				label: module.displayName,
+				playable: module.capabilities.import && module.capabilities.player,
+				feeds: module.capabilities.feeds.map((feed) => ({ id: feed.feedId, title: feed.title }))
+			})));
+		}
+
+		if (path === '/api/feeds' && request.method === 'GET') {
+			const list = await modules(request);
+			const result = await Promise.all(
+				list.flatMap((module) =>
+					module.capabilities.feeds.map(async (feed) => {
+						const answer = await requestLegacy('/api/provider-feed', 'POST', request, {
+							moduleId: module.moduleId,
+							feedId: feed.feedId,
+							cursor: null,
+							limit: 24
+						});
+						if (!answer.response.ok) {
+							throw new Error(`Legacy feed ${module.moduleId}/${feed.feedId} failed (${answer.response.status}).`);
+						}
+						const data = object(answer.data);
+						const items = array(data.items)
+							.map(asLegacyItem)
+							.filter(playable)
+							.map(mapFeedItem);
+						return {
+							id: `${module.moduleId}:${feed.feedId}`,
+							title: `${module.displayName} · ${feed.title}`,
+							wide: feed.itemGranularity === 'episode',
+							items
+						};
+					})
+				)
+			);
+			return Response.json(result.filter((feed) => feed.items.length > 0));
+		}
+
+		const feedMatch = path.match(/^\/api\/feeds\/([^/]+)\/([^/]+)$/);
+		if (feedMatch && request.method === 'GET') {
+			const provider = decodeURIComponent(feedMatch[1]!);
+			const feedId = decodeURIComponent(feedMatch[2]!);
+			const page = Math.max(1, number(Number(url.searchParams.get('page')), 1));
+			const answer = await requestLegacy('/api/provider-feed', 'POST', request, {
+				moduleId: provider,
+				feedId,
+				cursor: page > 1 ? String(page - 1) : null,
+				limit: 24
+			});
+			if (!answer.response.ok) return Response.json(answer.data, { status: answer.response.status });
+			const data = object(answer.data);
+			const cursor = text(data.continueCursor);
+			return Response.json({
+				items: array(data.items).map(asLegacyItem).filter(playable).map(mapFeedItem),
+				next: cursor ? number(Number(cursor)) + 1 : null
+			});
+		}
+
+		if (path === '/api/discover' && request.method === 'GET') {
+			return Response.json({ enabled: false, rails: [] });
+		}
+
+		if (path === '/api/search' && request.method === 'GET') {
+			const query = url.searchParams.get('q')?.trim() ?? '';
+			if (query.length < 2) return Response.json([]);
+			const provider = url.searchParams.get('provider');
+			const answer = provider
+				? await requestLegacy('/api/provider-search', 'POST', request, { moduleId: provider, query })
+				: await requestLegacy('/api/search', 'POST', request, { query });
+			if (!answer.response.ok) return Response.json(answer.data, { status: answer.response.status });
+			return Response.json(
+				array(object(answer.data).results)
+					.map(asLegacyItem)
+					.filter(playable)
+					.map(mapSearchHit)
+			);
+		}
+
+		const languagesMatch = path.match(
+			/^\/api\/titles\/([^/]+)\/(movie|series)\/([^/]+)\/languages$/
+		);
+		if (languagesMatch && request.method === 'GET') {
+			const provider = decodeURIComponent(languagesMatch[1]!);
+			const kindValue = languagesMatch[2]!;
+			const slug = decodeURIComponent(languagesMatch[3]!);
+			const seasonParam = url.searchParams.get('season');
+			const season = seasonParam === null ? undefined : Number(seasonParam);
+			const show = await loadShow(request, provider, kindValue, slug);
+			const episodes: Record<string, ReturnType<typeof language>[]> = {};
+			for (const episode of show.episodes) {
+				if (season !== undefined && Number.isFinite(season) && episode.seasonNumber !== season) continue;
+				const code = episode.episodeCode || episode.id;
+				episodes[code] = [...new Map(
+					episode.players.map((player) => {
+						const item = language(player.language);
+						return [item.id, item] as const;
+					})
+				).values()];
+			}
+			return Response.json({ episodes });
+		}
+
+		const titleMatch = path.match(/^\/api\/titles\/([^/]+)\/(movie|series)\/([^/]+)(?:\/([^/]+)\/([^/]+))?$/);
+		if (titleMatch && request.method === 'GET') {
+			const provider = decodeURIComponent(titleMatch[1]!);
+			const kindValue = titleMatch[2]!;
+			const slug = decodeURIComponent(titleMatch[3]!);
+			const code = titleMatch[4] ? decodeURIComponent(titleMatch[4]) : undefined;
+			const operation = titleMatch[5];
+			const show = await loadShow(request, provider, kindValue, slug);
+			if (!code) {
+				const providers = await modules(request);
+				const label = providers.find((item) => item.moduleId === provider)?.displayName ?? provider;
+				return Response.json(mapTitle(provider, kindValue, show, label));
+			}
+			const episode = findEpisode(show, code);
+			if (!episode) return responseError(404, 'This episode is not available.');
+			if (operation === 'players') {
+				return Response.json({ players: mapPlayers(episode.players) });
+			}
+			if (operation === 'skips') return Response.json({ segments: [] });
+			if (operation === 'play') {
+				const skipped = new Set((url.searchParams.get('skip') ?? '').split(',').filter(Boolean));
+				const requestedSource = url.searchParams.get('source');
+				const requestedLanguage = url.searchParams.get('lang');
+				const selected = episode.players.find((player) => player.alias === requestedSource) ??
+					episode.players.find((player) => !skipped.has(player.alias) && (
+						!requestedLanguage || language(player.language).id === requestedLanguage
+					));
+				if (!selected || skipped.has(selected.alias)) {
+					return responseError(422, 'No playable source matches the selected language.');
+				}
+				const players = episode.players
+					.filter((player) => !skipped.has(player.alias))
+					.map((player) => ({
+						alias: player.alias,
+						provider: player.provider,
+						label: player.label,
+						language: player.language,
+						sourcePageUrl: player.sourcePageUrl,
+						embedUrl: player.embedUrl,
+						subtitlesUrl: player.subtitlesUrl,
+						streamUrl: player.streamUrl,
+						streamType: player.streamType,
+						streamRefererUrl: player.streamRefererUrl,
+						resolvedAt: player.resolvedAt
+					}));
+				const resolved = await requestLegacy('/api/player/playback-resolve', 'POST', request, {
+					episodeId: episode.id,
+					showTitle: show.title,
+					episodeTitle: episode.episodeTitle,
+					seasonNumber: episode.seasonNumber,
+					episodeNumber: episode.episodeNumber,
+					activePlayerAlias: selected.alias,
+					players
+				});
+				if (!resolved.response.ok) return Response.json(resolved.data, { status: resolved.response.status });
+				const playback = object(resolved.data);
+				const stream = text(playback.playbackUrl);
+				if (!stream) return responseError(502, 'The legacy server resolved no playable stream.');
+				const streamType = text(playback.streamType);
+				if (streamType === 'embed' || streamType === 'dash' || streamType === 'unknown') {
+					return responseError(422, `The selected source returned an unsupported stream type (${streamType}).`);
+				}
+				return Response.json({
+					id: selected.alias,
+					stream,
+					kind: streamType === 'hls' ? 'hls' : 'file',
+					host: selected.provider,
+					hostLabel: selected.label,
+					language: language(selected.language),
+					languages: [...new Map(episode.players.map((player) => {
+						const item = language(player.language);
+						return [item.id, item] as const;
+					})).values()],
+					subtitles: selected.subtitlesUrl
+						? [{
+								label: 'Subtitles',
+								url: `/api/subtitle-proxy?url=${encodeURIComponent(selected.subtitlesUrl)}`,
+								default: true
+							}]
+						: []
+				});
+			}
+		}
+
+		if (path.startsWith('/api/download-full/') || path === '/api/subtitle-proxy' || path.startsWith('/media/')) {
+			const headers = new Headers(request.headers);
+			for (const name of ['connection', 'host', 'origin', 'transfer-encoding', 'upgrade']) headers.delete(name);
+			return fetcher(new URL(`${path}${url.search}`, base), {
+				method: request.method,
+				headers,
+				body: request.body,
+				signal: request.signal,
+				...(request.body ? { duplex: 'half' } : {})
+			} as RequestInit);
+		}
+
+		if (path.startsWith('/api/')) return notAvailable(path);
+		if (path.startsWith('/health/')) {
+			return fetcher(new URL(`/v2/health/${path.slice('/health/'.length)}${url.search}`, base), {
+				method: request.method,
+				signal: request.signal
+			});
+		}
+		return null;
+	}
+
+	return {
+		async handle(request) {
+			try {
+				return await handle(request);
+			} catch (cause) {
+				if (request.signal.aborted) throw cause;
+				return responseError(502, cause instanceof Error ? cause.message : 'The legacy server request failed.');
+			}
+		},
+		wall: async () => []
+	};
+}

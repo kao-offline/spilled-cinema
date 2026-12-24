@@ -12,9 +12,10 @@
 		sources?: Tab[];
 		source?: string;
 		menuOpen?: boolean;
+		onsearch?: () => void;
 		onmenu: () => void;
 	}
-	let { kind, sources = [], source, menuOpen = false, onmenu }: Props = $props();
+	let { kind, sources = [], source, menuOpen = false, onsearch, onmenu }: Props = $props();
 
 	/** It loads while the finger is still down. */
 	const soon = () => void import('./MoreMenu.svelte').catch(() => {});
@@ -35,7 +36,7 @@
 			<div class="sources"><Tabs kind="sources" label="Sources" tabs={sources} selected={source} /></div>
 		{/if}
 		<div class="tools">
-			<IconButton icon="search" label="Search" href="/search" size="bar" />
+			<IconButton icon="search" label="Search" size="bar" onclick={onsearch} aria-keyshortcuts="Control+K Meta+K" />
 			<span class="wide">
 				<Actions
 					size="bar"

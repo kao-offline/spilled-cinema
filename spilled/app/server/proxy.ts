@@ -26,6 +26,7 @@ export function proxyTo(origin: string): Backend {
 			const headers = new Headers(request.headers);
 			for (const name of HOP) headers.delete(name);
 			headers.delete('host');
+			headers.delete('origin');
 			// `fetch` unpacks what it gets, so ask for it plain.
 			headers.set('accept-encoding', 'identity');
 			headers.set('x-forwarded-host', from.host);

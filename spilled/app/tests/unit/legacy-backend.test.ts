@@ -1,0 +1,197 @@
+import { describe, expect, it, vi } from 'vitest';
+import { legacyBackend } from '../../server/legacy-backend.ts';
+
+function fakeLegacyServer() {
+	const calls: { path: string; method: string; body?: unknown }[] = [];
+	const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+		const url = new URL(String(input));
+		const method = init?.method ?? 'GET';
+		const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+		calls.push({ path: url.pathname, method, body });
+
+		if (url.pathname === '/api/status') return Response.json({ nodeName: 'Living room' });
+		if (url.pathname === '/api/provider-modules') {
+			return Response.json({
+				modules: [{
+					moduleId: 'svetserialu',
+					displayName: 'SvetSerialu',
+					status: 'active',
+					capabilities: {
+						import: true,
+						player: true,
+						search: true,
+						feeds: [{ feedId: 'new-episodes', title: 'New episodes', itemGranularity: 'episode' }]
+					}
+				}]
+			});
+		}
+		if (url.pathname === '/api/search') {
+			return Response.json({
+				results: [
+					{
+						title: 'Playable show',
+						slug: 'playable-show',
+						importSlug: 'playable-show',
+						provider: 'svetserialu',
+						mediaType: 'serial',
+						availableNow: true
+					},
+					{
+						title: 'Unavailable show',
+						slug: 'unavailable-show',
+						provider: 'svetserialu',
+						mediaType: 'serial',
+						availableNow: false
+					}
+				]
+			});
+		}
+		if (url.pathname === '/api/provider-feed') {
+			return Response.json({
+				continueCursor: '1',
+				items: [{
+					title: 'New playable episode',
+					slug: 'playable-show',
+					importSlug: 'playable-show',
+					provider: 'svetserialu',
+					mediaType: 'serial',
+					availableNow: true,
+					episode: { episodeCode: 's01e02', episodeTitle: 'Second episode' }
+				}]
+			});
+		}
+		if (url.pathname === '/api/provider-import') {
+			return Response.json({
+				show: {
+					slug: 'playable-show',
+					title: 'Playable show',
+					mediaType: 'serial',
+					availableSeasons: [1],
+					episodes: [{
+						id: 'episode-1',
+						seasonNumber: 1,
+						episodeNumber: 1,
+						episodeCode: 's01e01',
+						episodeTitle: 'Pilot',
+						players: [{
+							alias: 'svet-1',
+							provider: 'svetserialu',
+							label: 'SvetSerialu',
+							language: 'Czech',
+							embedUrl: 'https://player.example/embed/1',
+							sourcePageUrl: 'https://svetserialu.to/serial/playable-show'
+						}],
+						selectedPlayerAlias: 'svet-1'
+					}]
+				}
+			});
+		}
+		if (url.pathname === '/api/player/playback-resolve') {
+			return Response.json({
+				playbackUrl: '/api/download-full/browser-file?url=source',
+				streamType: 'hls'
+			});
+		}
+		return Response.json({ error: `Unexpected route ${url.pathname}` }, { status: 404 });
+	}) as typeof globalThis.fetch;
+	return { calls, fetcher };
+}
+
+describe('legacy backend compatibility', () => {
+	it('keeps only playable search results and resolves a source through the legacy player', async () => {
+		const { calls, fetcher } = fakeLegacyServer();
+		const backend = legacyBackend('http://127.0.0.1:8787', fetcher);
+
+		const providers = await backend.handle(new Request('http://rewrite.local/api/providers'), '127.0.0.1');
+		expect(await providers?.json()).toEqual([{
+			id: 'svetserialu',
+			label: 'SvetSerialu',
+			playable: true,
+			feeds: [{ id: 'new-episodes', title: 'New episodes' }]
+		}]);
+
+		const feed = await backend.handle(
+			new Request('http://rewrite.local/api/feeds/svetserialu/new-episodes?page=2'),
+			'127.0.0.1'
+		);
+		expect(await feed?.json()).toEqual({
+			items: [{
+				provider: 'svetserialu',
+				kind: 'series',
+				slug: 'playable-show',
+				title: 'New playable episode',
+				image: null,
+				code: 's01e02',
+				note: 'Second episode',
+				audio: []
+			}],
+			next: 2
+		});
+		expect(calls.find((call) => call.path === '/api/provider-feed')?.body).toMatchObject({
+			moduleId: 'svetserialu',
+			cursor: '1'
+		});
+
+		const search = await backend.handle(new Request('http://rewrite.local/api/search?q=show'), '127.0.0.1');
+		expect(await search?.json()).toEqual([{
+			provider: 'svetserialu',
+			kind: 'series',
+			slug: 'playable-show',
+			title: 'Playable show',
+			years: null,
+			poster: null,
+			playable: true
+		}]);
+
+		const title = await backend.handle(
+			new Request('http://rewrite.local/api/titles/svetserialu/series/playable-show'),
+			'127.0.0.1'
+		);
+		expect(await title?.json()).toMatchObject({
+			provider: 'svetserialu',
+			providerLabel: 'SvetSerialu',
+			kind: 'series',
+			seasons: [{ episodes: [{ code: 's01e01', playable: true }] }]
+		});
+
+		const languages = await backend.handle(
+			new Request('http://rewrite.local/api/titles/svetserialu/series/playable-show/languages?season=1'),
+			'127.0.0.1'
+		);
+		expect(await languages?.json()).toEqual({
+			episodes: { 's01e01': [{ id: 'czech', label: 'Czech' }] }
+		});
+
+		const allLanguages = await backend.handle(
+			new Request('http://rewrite.local/api/titles/svetserialu/series/playable-show/languages'),
+			'127.0.0.1'
+		);
+		expect(await allLanguages?.json()).toEqual({
+			episodes: { 's01e01': [{ id: 'czech', label: 'Czech' }] }
+		});
+
+		const play = await backend.handle(
+			new Request('http://rewrite.local/api/titles/svetserialu/series/playable-show/s01e01/play?lang=czech'),
+			'127.0.0.1'
+		);
+		expect(await play?.json()).toMatchObject({
+			stream: '/api/download-full/browser-file?url=source',
+			kind: 'hls',
+			language: { id: 'czech', label: 'Czech' }
+		});
+		expect(calls.find((call) => call.path === '/api/player/playback-resolve')?.body).toMatchObject({
+			episodeId: 'episode-1',
+			activePlayerAlias: 'svet-1'
+		});
+	});
+
+	it('reports unsupported legacy operations rather than returning fake success data', async () => {
+		const backend = legacyBackend('http://127.0.0.1:8787', fakeLegacyServer().fetcher);
+		const response = await backend.handle(
+			new Request('http://rewrite.local/api/admin/accounts'),
+			'127.0.0.1'
+		);
+		expect(response?.status).toBe(501);
+		expect(await response?.json()).toMatchObject({ code: 'not_available' });
+	});
+});

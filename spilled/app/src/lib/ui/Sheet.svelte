@@ -12,6 +12,7 @@
 	interface Props {
 		title: string;
 		onclose: () => void;
+		class?: string;
 		/** Inside the player, which may be turned sideways. */
 		inside?: boolean;
 		/** Large and in the middle, with a head of its own. */
@@ -20,7 +21,7 @@
 		still?: boolean;
 		children: Snippet;
 	}
-	let { title, onclose, inside = false, popup = false, still = false, children }: Props = $props();
+	let { title, onclose, class: className = '', inside = false, popup = false, still = false, children }: Props = $props();
 	const id = $props.id();
 	let sheet = $state<HTMLElement>();
 	let place = $state<HTMLElement>();
@@ -80,7 +81,7 @@
 	}
 </script>
 
-<div class={['over', { inside, popup, still }]}>
+<div class={['over', { inside, popup, still }, className]}>
 	<button type="button" class="veil" out:fade|global tabindex="-1" aria-hidden="true" onclick={onclose}></button>
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<div
@@ -200,5 +201,15 @@
 		.over.popup .place {
 			top: calc((100dvh - min(var(--popup-height), 86dvh)) / 2);
 		}
+	}
+	.command .place {
+		top: calc((100dvh - min(var(--command-height), 78dvh)) / 2);
+		right: max(var(--page-margin), calc((100% - var(--command-width)) / 2));
+		bottom: auto;
+		width: min(var(--command-width), calc(100% - 2 * var(--page-margin)));
+	}
+	.command .sheet {
+		height: min(var(--command-height), 78dvh);
+		max-height: none;
 	}
 </style>

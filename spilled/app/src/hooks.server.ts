@@ -6,8 +6,10 @@ import { compress } from '../server/compress.ts';
 
 if (dev) {
 	// `vite dev` has no server entry of ours. Use a real server if one is named.
+	const legacyOrigin = process.env.SPILLED_LEGACY_API_ORIGIN;
 	const origin = process.env.SPILLED_API_ORIGIN;
-	if (origin) setBackend((await import('../server/proxy.ts')).proxyTo(origin));
+	if (legacyOrigin) setBackend((await import('../server/legacy-backend.ts')).legacyBackend(legacyOrigin));
+	else if (origin) setBackend((await import('../server/proxy.ts')).proxyTo(origin));
 	else setBackend((await import('../fixtures/backend.ts')).fixtureBackend());
 }
 

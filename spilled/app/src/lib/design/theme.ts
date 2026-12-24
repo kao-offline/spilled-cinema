@@ -238,6 +238,8 @@ export const LENGTHS = {
 	'sheet-width': [354, 590, 860],
 	'sheet-height': [640, 700, 860],
 	'sheet-pad': [18, 26, 40],
+	'command-width': [600, 640, 760],
+	'command-height': [560, 600, 680],
 	/** Settings, over the page: how big, and the list of its parts beside what one of them holds. */
 	'popup-width': [600, 980, 1500],
 	'popup-height': [760, 680, 880],

@@ -135,6 +135,32 @@ describe('saved titles', () => {
 		expect(slugs).toContain(title(12).slug);
 	});
 
+	it('falls back to a merged full-list save when the server rejects PATCH', async () => {
+		const { vault, server, state, rolledBack } = await setup();
+		await vault.open(PROFILE);
+		const theirs = data.saved(ENTRIES[20]!, 5);
+		await server.fetch(`/api/profiles/${PROFILE}/list`, {
+			method: 'PATCH',
+			body: JSON.stringify({ set: [theirs] })
+		});
+		await server.rule({ path: '/list', method: 'PATCH', status: 405, times: 1 });
+
+		vault.add(title(12));
+		await until(() => vault.waiting === 0);
+		vault.add(title(13));
+		await until(() => vault.waiting === 0);
+
+		const saved = await state();
+		expect(saved.list.map((item) => item.slug)).toContain(theirs.slug);
+		expect(saved.list.map((item) => item.slug)).toContain(title(12).slug);
+		expect(saved.list.map((item) => item.slug)).toContain(title(13).slug);
+		expect(rolledBack).toHaveLength(0);
+		const writes = (await server.seen()).filter((entry) => entry.path.endsWith('/list'));
+		expect(writes.map((entry) => entry.method)).toEqual(['PATCH', 'PATCH', 'PUT', 'PUT']);
+		expect(writes[2]?.body).toEqual(saved.list.slice(1));
+		expect(writes[3]?.body).toEqual(saved.list);
+	});
+
 	it('fills in new episodes but keeps chosen artwork', async () => {
 		const { vault } = await setup();
 		await vault.open(PROFILE);

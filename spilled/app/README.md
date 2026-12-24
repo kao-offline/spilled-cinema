@@ -1,14 +1,36 @@
-# Spilled Cinema web app
+# Spilled Cinema main web app
 
-SvelteKit 3 on Node. One process serves the pages and passes `/api`, `/media` and `/health` to the server packages.
+The rebuilt SvelteKit UI is the main web app. The previous React/Vite dashboard
+remains in `apps/dashboard` for its existing deployment and compatibility paths.
+This package runs on Node and serves the pages while handling `/api`, `/media`,
+and `/health`.
 
 ```sh
 npm install
-SPILLED_FIXTURES=1 npm run dev      # made-up data, accounts owner/member, password fixture-pass
-SPILLED_API_ORIGIN=http://… npm run dev   # against a server that already runs
+npm run dev                         # fixture data is enabled by default
 
 npm run build && SPILLED_FIXTURES=1 npm start    # PORT 3000, HOST 0.0.0.0
 ```
+
+Fixture logins are `owner` or `member`, with password `fixture-pass`. To use a
+compatible API instead, set `SPILLED_API_ORIGIN` before running `npm run dev`.
+
+## Self-hosted Windows bundle
+
+The Windows server installer builds and ships this app alongside the existing
+Node server. It starts the Node API on `127.0.0.1:8787`, the web app on
+`127.0.0.1:8788`, and connects them with `SPILLED_LEGACY_API_ORIGIN`.
+Provider discovery and feeds, playable-only search, title import, episode
+languages, playback resolution, media downloads, and subtitles use the existing
+server.
+
+This bridge does not implement every legacy dashboard feature. Accounts and
+profiles, library management, remote control, artwork enrichment, and discovery
+are not at full parity; unsupported API operations return an explicit `501`.
+Do not treat the bundle as full feature parity until those paths are mapped.
+
+Build the payload with `npm run prepare:payload -w @spilledcinema/server-windows`;
+build the installer with `npm run dist:windows -w @spilledcinema/server-windows`.
 
 | Command | Checks |
 |---|---|

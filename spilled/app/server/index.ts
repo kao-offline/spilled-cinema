@@ -7,7 +7,8 @@ import { connectMedia, loadMedia, type Core, type Service } from './media.ts';
 
 /**
  * The one process that serves pages and the API. Set `SPILLED_FIXTURES=1` for made-up
- * data, or `SPILLED_API_ORIGIN` to use a server that already runs.
+ * data, `SPILLED_API_ORIGIN` for a compatible API, or `SPILLED_LEGACY_API_ORIGIN` for the
+ * existing Spilled Node server.
  *
  * In production only this folder, `build`, `spilled/core` and `spilled/media` are there, so nothing here
  * may import a package.
@@ -37,7 +38,7 @@ async function startCore() {
 	const path = new URL('../../core/dist/index.js', import.meta.url).href;
 	const module = (await import(path).catch((cause: unknown) => {
 		throw new Error(
-			'No API to serve. Build spilled/core, set SPILLED_API_ORIGIN to a running server, or set SPILLED_FIXTURES=1.',
+			'No API to serve. Build spilled/core, set SPILLED_API_ORIGIN or SPILLED_LEGACY_API_ORIGIN to a running server, or set SPILLED_FIXTURES=1.',
 			{ cause }
 		);
 	})) as CoreModule;
@@ -72,8 +73,10 @@ async function startCore() {
 }
 
 export async function start({ port, host }: { port: number; host: string }) {
-	const { SPILLED_API_ORIGIN, SPILLED_FIXTURES } = process.env;
-	if (SPILLED_API_ORIGIN) setBackend((await import('./proxy.ts')).proxyTo(SPILLED_API_ORIGIN));
+	const { SPILLED_API_ORIGIN, SPILLED_FIXTURES, SPILLED_LEGACY_API_ORIGIN } = process.env;
+	if (SPILLED_LEGACY_API_ORIGIN) {
+		setBackend((await import('./legacy-backend.ts')).legacyBackend(SPILLED_LEGACY_API_ORIGIN));
+	} else if (SPILLED_API_ORIGIN) setBackend((await import('./proxy.ts')).proxyTo(SPILLED_API_ORIGIN));
 	else if (SPILLED_FIXTURES) {
 		setBackend((await import('../fixtures/backend.ts')).fixtureBackend());
 	}
