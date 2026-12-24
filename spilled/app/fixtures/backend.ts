@@ -48,6 +48,7 @@ type World = {
 	sources: boolean;
 	/** A server that only has files, and says of each title whether it can be played. */
 	own: boolean;
+	providerTabs: boolean;
 	seen: { method: string; path: string; body?: unknown }[];
 };
 
@@ -93,6 +94,7 @@ export function fixtureBackend(options: FixtureOptions = {}): Backend {
 			rules: [],
 			sources: true,
 			own: false,
+			providerTabs: false,
 			seen: []
 		};
 	};
@@ -178,6 +180,11 @@ export function fixtureBackend(options: FixtureOptions = {}): Backend {
 		}
 		switch (path[0]) {
 			case 'providers':
+				if (world.providerTabs) return Response.json([
+					{ id: 'svetserialu', label: 'SvetSerialu', feeds: [{ id: 'new-episodes', title: 'New episodes' }, { id: 'subtitled-episodes', title: 'Subtitled episodes' }] },
+					{ id: 'bombuj', label: 'Bombuj', feeds: [{ id: 'latest-movies', title: 'Films' }, { id: 'latest-series', title: 'Series' }] },
+					{ id: 'vidking', label: 'VidKing' }
+				] satisfies Provider[]);
 				if (world.own) {
 					return Response.json([
 						{ id: 'files', label: 'My files', playable: true },
@@ -207,6 +214,12 @@ export function fixtureBackend(options: FixtureOptions = {}): Backend {
 			case 'feeds': {
 				const [, provider] = path;
 				const page = Number(query.get('page') ?? 1);
+				if (world.providerTabs && provider) {
+					const source = provider === 'svetserialu' ? 'files' : 'archive';
+					const kind = path[2] === 'latest-movies' ? 'movie' : 'series';
+					const result = data.feedPage(source, page);
+					return Response.json({ ...result, items: result.items.filter((item) => item.kind === kind).map((item) => ({ ...item, provider })) });
+				}
 				return Response.json(provider ? data.feedPage(provider, page) : data.feeds);
 			}
 			case 'discover': {
@@ -489,6 +502,7 @@ export function fixtureBackend(options: FixtureOptions = {}): Backend {
 		else if (action === 'rule') world.rules.push((await request.json()) as Rule);
 		else if (action === 'no-sources') world.sources = false;
 		else if (action === 'own-files') world.own = true;
+		else if (action === 'provider-tabs') world.providerTabs = true;
 		else if (action === 'seen') return Response.json(world.seen);
 		else return problem(404, 'Not found.');
 		return empty();

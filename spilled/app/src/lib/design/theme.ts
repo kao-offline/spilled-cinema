@@ -113,11 +113,11 @@ export const TYPE = {
 /** Sizes that scripts need too, to move things. Only these travel to the browser as numbers. */
 export const MOVED = {
 	'space-2xl': [32, 32, 48],
-	'dock-height': [68, 72, 142],
+	'dock-height': [68, 72, 96],
 	'dock-item': [69.2, 119.2, 240],
 	'dock-pad': [6, 6, 8],
 	/** After scrolling down. A TV doesn't. */
-	'dock-small-height': [56, 56, 142],
+	'dock-small-height': [56, 56, 96],
 	'dock-small-item': [52, 54, 240]
 } as const satisfies Record<string, Sized<number>>;
 

@@ -13,7 +13,7 @@
 	let { places, current, open = $bindable(false) }: {
 		places: Place[];
 		current: string | undefined;
-		/** On a TV it only shows when asked for. */
+		/** Whether a TV remote is currently using the navigation. */
 		open?: boolean;
 	} = $props();
 
@@ -22,7 +22,12 @@
 	let box = $state<HTMLElement>();
 	let glass = $state<Glass>();
 	const items: Record<string, HTMLElement | undefined> = $state({});
-	$effect(() => slide.to(box, current === undefined ? undefined : items[current]));
+	$effect(() => {
+		const item = current === undefined ? undefined : items[current];
+		const element = box;
+		if (isTv()) slide.moving = false;
+		else slide.to(element, item);
+	});
 
 	const small = new Spring(0, SPRINGS.scroll);
 	const mix = (from: number, to: number, part: number) => from + (to - from) * part;
@@ -142,17 +147,26 @@
 			background: var(--hover);
 		}
 	}
-	/* On a TV it comes up from below when the remote asks for it. */
+	/* A TV remote moves vertically through a persistent rail on the left. */
 	:global([data-size='tv']) .dock {
-		transform: translate(-50%, 200%);
-		visibility: hidden;
-		transition:
-			transform var(--time-calm) var(--time-ease),
-			visibility 0s var(--time-calm);
+		top: 50%;
+		bottom: auto;
+		left: var(--dock-edge);
+		transform: translateY(-50%);
 	}
-	:global([data-size='tv']) .dock.open {
-		transform: translateX(-50%);
-		visibility: visible;
-		transition: transform var(--time-calm) var(--time-ease);
+	:global([data-size='tv']) .dock .places {
+		flex-direction: column;
+		height: auto;
+	}
+	:global([data-size='tv']) a {
+		justify-content: start;
+		height: var(--dock-height);
+		width: var(--dock-item);
+		padding-inline: var(--space-l);
+	}
+	:global([data-size='tv']) span {
+		max-width: 100%;
+		max-height: none;
+		opacity: 1;
 	}
 </style>

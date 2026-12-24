@@ -20,8 +20,9 @@
 		label: string;
 		/** `sources` is the pill in the bar at the top. */
 		kind?: 'tabs' | 'sources';
+		compact?: boolean;
 	}
-	let { tabs, selected, onselect, label, kind = 'tabs' }: Props = $props();
+	let { tabs, selected, onselect, label, kind = 'tabs', compact = false }: Props = $props();
 
 	const slide = new Slide();
 	let box = $state<HTMLElement>();
@@ -42,7 +43,7 @@
 	});
 </script>
 
-<div class={['fit', kind]}>
+<div class={['fit', kind, { compact }]}>
 	<Glass as={kind === 'sources' ? 'nav' : 'div'} role={kind === 'tabs' ? 'group' : undefined} aria-label={label} highlight={LOOK.highlight} wide={kind === 'tabs'}>
 		<div class="scroller">
 			<div class={['line', { moving: slide.moving }]} bind:this={box}>
@@ -64,7 +65,7 @@
 						role={tab.href ? undefined : 'button'}
 					>
 						{#if tab.icon === 'sign'}<Logo kind="sign" />{:else if tab.icon}<Icon name={tab.icon} />{/if}
-						<span class="type-tab">{tab.label}</span>
+						<span class={compact ? 'type-small' : 'type-tab'}>{tab.label}</span>
 					</svelte:element>
 				{/each}
 			</div>
@@ -73,6 +74,14 @@
 </div>
 
 <style>
+	.compact .line { width: 100%; }
+	.compact .item {
+		flex: 1 1 0;
+		min-width: 0;
+		padding-inline: var(--space-s);
+		white-space: normal;
+		text-align: center;
+	}
 	.fit.tabs {
 		max-width: 100%;
 		width: fit-content;

@@ -40,7 +40,7 @@ export const hasLogo = (path: string) =>
 /** Our own titles, then every source this server reports. */
 export const sourceTabs = (providers: readonly Provider[] | undefined): Tab[] => [
 	{ id: '/', label: 'Home', href: '/', icon: 'sign' },
-	...placesToWatch(providers).map(({ id, label }) => ({
+	...placesToWatch(providers).filter(({ id }) => id !== 'vidking').map(({ id, label }) => ({
 		id: `/source/${id}`,
 		label,
 		href: `/source/${id}`,

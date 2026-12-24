@@ -1,6 +1,6 @@
 import { moveFocus, type Direction } from './spatial.ts';
 
-/** On a TV the dock is out of sight until the remote goes down from "Up next", or past the last thing. */
+/** Focus state for the TV's persistent left navigation. */
 class TvDock {
 	open = $state(false);
 	/** What had the focus before. */
@@ -24,20 +24,30 @@ function show(from: HTMLElement | undefined): boolean {
 
 export function hideDock(): void {
 	tvDock.open = false;
-	tvDock.from?.focus({ preventScroll: true });
+	if (tvDock.from?.isConnected) tvDock.from.focus({ preventScroll: true });
+	else focusPage();
 }
 
 /** What an arrow of a remote does on a TV. */
 export function step(direction: Direction): boolean {
 	const now = document.activeElement as HTMLElement | null;
-	if (tvDock.open && dock()?.contains(now)) {
-		if (direction === 'left' || direction === 'right') return moveFocus(direction, dock()!);
-		hideDock();
-		return direction === 'down' ? moveFocus('down') : true;
+	if (document.querySelector('[aria-modal="true"]')) return moveFocus(direction);
+	if (dock()?.contains(now)) {
+		if (direction === 'up' || direction === 'down') return moveFocus(direction, dock()!);
+		if (direction === 'right') hideDock();
+		return true;
 	}
-	if (direction === 'down' && now?.closest('[data-up-next]')) return show(now);
-	if (moveFocus(direction)) return true;
-	return direction === 'down' && show(now ?? undefined);
+	const main = document.querySelector('main');
+	if (direction === 'left' && main?.contains(now)) {
+		if (moveFocus(direction, main)) return true;
+		return show(now ?? undefined);
+	}
+	if (!moveFocus(direction)) return false;
+	if (dock()?.contains(document.activeElement)) {
+		tvDock.from = now ?? undefined;
+		tvDock.open = true;
+	}
+	return true;
 }
 
 const ARROWS: Record<string, Direction> = {

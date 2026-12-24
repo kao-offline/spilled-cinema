@@ -6,27 +6,32 @@ test.beforeEach(async ({ context, baseURL }) => {
 	await context.addCookies([{ name: 'spilled_tv', value: 'on', url: baseURL! }]);
 });
 
-test('home starts on Up Next, and down opens the dock', async ({ page, world }) => {
+test('TV navigation stays on the left and uses vertical remote movement', async ({ page, world }, testInfo) => {
 	await world.signIn();
 	await open(page, '/');
 	const first = page.locator('[data-up-next] a').first();
 	const dock = page.getByRole('navigation', { name: 'Main' });
 	await expect(first).toBeFocused();
-	await expect(dock).toBeHidden();
+	await expect(dock).toBeVisible();
+	const rail = (await dock.boundingBox())!;
+	expect(rail.x + rail.width).toBeLessThan(400);
+	expect(rail.height).toBeGreaterThan(rail.width);
+	expect((await first.boundingBox())!.x).toBeGreaterThan(rail.x + rail.width);
+	await page.screenshot({ path: testInfo.outputPath('tv-home.png') });
 
-	await page.keyboard.press('ArrowDown');
-	await expect(dock.getByRole('link', { name: 'Home' })).toBeFocused();
-	await page.keyboard.press('ArrowUp');
-	await expect(first).toBeFocused();
-	await expect(dock).toBeHidden();
-
-	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('ArrowLeft');
 	await expect(dock.getByRole('link', { name: 'Home' })).toBeFocused();
 	await page.keyboard.press('ArrowRight');
+	await expect(first).toBeFocused();
+	await expect(dock).toBeVisible();
+
+	await page.keyboard.press('ArrowLeft');
+	await expect(dock.getByRole('link', { name: 'Home' })).toBeFocused();
+	await page.keyboard.press('ArrowDown');
 	await expect(dock.getByRole('link', { name: 'Vault' })).toBeFocused();
 	await page.keyboard.press('Enter');
 	await expect(page).toHaveURL('/library');
-	await expect(dock).toBeHidden();
+	await expect(dock).toBeVisible();
 	await expect(page.getByRole('main').locator(':focus')).toHaveCount(1);
 });
 

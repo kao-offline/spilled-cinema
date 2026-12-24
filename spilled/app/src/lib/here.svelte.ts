@@ -1,16 +1,17 @@
-import { onMount } from 'svelte';
+import { afterNavigate } from '$app/navigation';
 import { reads } from './api/index.ts';
 import type { Query } from './api/query.svelte.ts';
 import type { Watchable } from './watchable.ts';
 
 /** What can be played here, once the page is alive. `null` when the server doesn't tell. */
 export class Here {
-	#live = $state(false);
-	#read = $derived(this.#live ? reads().watchable() : undefined);
+	#read = $state.raw<Query<Watchable[] | null>>();
 	readonly list = $derived(listOf(this.#read));
 
 	constructor() {
-		onMount(() => void (this.#live = true));
+		// Reading a stale cache can start a refresh. Keep that state change out of a derived value.
+		// Read again after navigation so a cleared account cache never leaves an old query attached.
+		afterNavigate(() => { this.#read = reads().watchable(); });
 	}
 }
 

@@ -98,6 +98,25 @@ function fakeLegacyServer() {
 }
 
 describe('legacy backend compatibility', () => {
+	it.each([
+		{ genres: ['Anime', 'Action'], expected: true },
+		{ genres: ['Animation'], expected: false },
+		{ genres: [], expected: undefined },
+		{ genres: ['Anime'], anime: false, expected: false }
+	])('preserves anime classification without treating every animation as anime: %j', async ({ expected, ...metadata }) => {
+		const { fetcher } = fakeLegacyServer();
+		const backend = legacyBackend('http://127.0.0.1:8787', async (input, init) => {
+			const response = await fetcher(input, init);
+			if (new URL(String(input)).pathname !== '/api/provider-feed') return response;
+			const data = await response.json();
+			Object.assign(data.items[0], metadata, { audioBuckets: ['all', 'dubbing'] });
+			return Response.json(data);
+		});
+		const response = await backend.handle(new Request('http://rewrite.local/api/feeds/svetserialu/new-episodes'), '127.0.0.1');
+		const { items } = await response!.json();
+		expect(items[0].anime).toBe(expected);
+		expect(items[0].audio).toEqual(['dubbing']);
+	});
 	it('deduplicates repeated episodes in Home and paged feeds', async () => {
 		const { fetcher } = fakeLegacyServer();
 		const backend = legacyBackend('http://127.0.0.1:8787', async (input, init) => {

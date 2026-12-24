@@ -25,9 +25,10 @@
 		/** Instead of the picture. */
 		behind?: Snippet;
 		hero?: Snippet;
+		subbar?: Snippet;
 		children?: Snippet;
 	}
-	let { title, tab = title, note, art, kind = 'page', quiet = false, behind, hero, children }: Props = $props();
+	let { title, tab = title, note, art, kind = 'page', quiet = false, behind, hero, subbar, children }: Props = $props();
 	const vault = $derived(page.data.vault as Vault | undefined);
 	const picture = $derived(art ?? (hero ? undefined : vault?.playable.find((item) => item.backdrop)?.backdrop));
 </script>
@@ -40,6 +41,7 @@
 	<Backdrop url={picture} kind={kind === 'home' || kind === 'title' ? kind : 'page'} priority={Boolean(hero)} />
 {/if}
 <main class={[kind, { plain: !dockPlace(page.url.pathname) }]}>
+	{#if subbar}<div class="subbar">{@render subbar()}</div>{/if}
 	{#if kind === 'side'}<a class="logo" href="/" aria-label="Spilled Cinema"><Logo /></a>{/if}
 	{#if hero}
 		{@render hero()}
@@ -53,6 +55,11 @@
 </main>
 
 <style>
+	.subbar { justify-self: center; }
+	:global([data-size='tv']) main:not(.plain) {
+		padding-left: calc(var(--dock-edge) + var(--dock-item) + 2 * var(--dock-pad) + var(--space-2xl));
+		padding-bottom: var(--page-end-plain);
+	}
 	main {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);

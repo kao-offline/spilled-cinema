@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { goto, invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
+	import { sourceFilterHref } from '#lib/source-filters.ts';
+	import Switch from '#lib/ui/Switch.svelte';
 	import { canPlay } from '#lib/api/format.ts';
 	import { reads, tabCache } from '#lib/api/index.ts';
 	import {
@@ -29,6 +32,18 @@
 	let anime = $state<AnimeFilter>('all');
 	let kind = $state<KindFilter>('all');
 	let retrying = $state(false);
+	const selection = $derived(data.selection);
+	const chosenAudio = $derived(selection?.audio ?? audio);
+	const chosenAnime = $derived(selection ? (selection.anime ? 'anime' : 'no-anime') : anime);
+	const chosenKind = $derived(selection?.kind ?? kind);
+	const viewTabs = $derived([
+		{ id: 'new', label: chosenKind === 'movie' ? 'New films' : 'New episodes' },
+		{ id: 'subtitled', label: 'Newly subtitled' },
+		{ id: 'dubbed', label: 'Newly dubbed' }
+	].map((tab) => ({ ...tab, href: sourceFilterHref(page.url, { view: tab.id }) })));
+	const kindTabs = $derived([
+		{ id: 'series', label: 'Series' }, { id: 'movie', label: 'Films' }
+	].map((tab) => ({ ...tab, href: sourceFilterHref(page.url, { kind: tab.id }) })));
 
 	const pager = $derived.by(() => {
 		const { source, feed, first } = data;
@@ -38,17 +53,17 @@
 	const items = $derived(pager?.items ?? []);
 	const playableItems = $derived(items.filter((item) => data.vault.canWatch(item) !== false));
 	const shown = $derived(
-		playableItems.filter((item) => matches(item, audio, anime, kind))
+		playableItems.filter((item) => matches(item, chosenAudio, chosenAnime, chosenKind))
 	);
 	// Not every source says these things about its titles.
 	const knowsAudio = $derived(playableItems.some((item) => item.audio?.length));
 	const knowsAnime = $derived(playableItems.some((item) => item.anime));
-	const filtersActive = $derived(kind !== 'all' || audio !== 'all' || anime !== 'all');
+	const filtersActive = $derived(selection ? selection.view !== 'new' || selection.anime : kind !== 'all' || audio !== 'all' || anime !== 'all');
 	$effect(() => {
-		if (pager?.wantsMore(shown.length)) pager.more();
+		if (!data.results && pager?.wantsMore(shown.length)) pager.more();
 	});
 
-	const base = $derived(`/source/${data.source.id}?feed=${data.feed ?? ''}`);
+	const base = $derived(selection ? sourceFilterHref(page.url, { q: '' }) : `/source/${data.source.id}?feed=${data.feed ?? ''}`);
 	const tabs = $derived(
 		data.feeds.map(({ id, title }) => ({ id, label: title, href: `/source/${data.source.id}?feed=${id}` }))
 	);
@@ -59,7 +74,7 @@
 			(hit) =>
 				canPlay(hit) &&
 				data.vault.canWatch(hit) !== false &&
-				matchesKind(hit, kind)
+				matchesKind(hit, chosenKind)
 		)
 	);
 
@@ -89,11 +104,14 @@
 
 	function search(values: FormData) {
 		const q = String(values.get('q') ?? '').trim();
-		return goto(q ? `${base}&q=${encodeURIComponent(q)}` : base, { reset: false });
+		const url = new URL(base, page.url.href);
+		if (q) url.searchParams.set('q', q);
+		return goto(url.pathname + url.search, { reset: false });
 	}
 </script>
 
-<Page title={data.source.label}>
+{#snippet sourceKind()}<Tabs label="Series or films" tabs={kindTabs} selected={chosenKind} />{/snippet}
+<Page title={data.source.label} subbar={selection && data.source.id === 'bombuj' ? sourceKind : undefined}>
 	{#if data.sourcePending || data.sourceError}
 		<PageState
 			alert={Boolean(data.sourceError)}
@@ -103,14 +121,24 @@
 			action={data.sourceError ? { label: 'Try again', icon: 'refresh-cw', onclick: retrySource, busy: retrying } : undefined}
 		/>
 	{:else}
-		{#if tabs.length > 1}<Tabs label="Feeds" {tabs} selected={data.q ? undefined : data.feed} />{/if}
+		{#if selection && !data.results}
+			<div class="provider-filters">
+				<Tabs label="Updates" tabs={viewTabs} selected={selection.view} compact />
+				<button class="anime-toggle" role="switch" aria-label="Anime" aria-checked={selection.anime}
+					onclick={() => goto(sourceFilterHref(page.url, { anime: selection.anime ? 'no' : 'yes' }), { reset: false })}>
+					<span class="type-tab">Anime</span>
+						<span class="type-small text-muted">{selection.anime ? 'Yes' : 'No'}</span>
+						<Switch on={selection.anime} />
+				</button>
+			</div>
+		{:else if !selection && tabs.length > 1}<Tabs label="Feeds" {tabs} selected={data.q ? undefined : data.feed} />{/if}
 		{#if data.results}
-			<div class="filters">
+			{#if !selection}<div class="filters">
 				<div class="filter">
 					<span class="type-small text-soft">Type</span>
 					<Tabs label="Type" tabs={options(KIND_FILTERS)} selected={kind} onselect={(id) => (kind = id as KindFilter)} />
 				</div>
-			</div>
+			</div>{/if}
 			<Problem query={data.results} title="The search didn't work" />
 			{#if hits?.length === 0}
 				<PageState
@@ -123,7 +151,7 @@
 				<Row title={`“${data.q}”`} all eager={6} cards={hits?.map((hit) => hitCard(hit, data.providers?.data))} />
 			{/if}
 		{:else if pager && data.first}
-			<div class="filters">
+			{#if !selection}<div class="filters">
 				<div class="filter">
 					<span class="type-small text-soft">Type</span>
 					<Tabs label="Type" tabs={options(KIND_FILTERS)} selected={kind} onselect={(id) => (kind = id as KindFilter)} />
@@ -140,10 +168,10 @@
 						<Tabs label="Anime" tabs={options(ANIME_FILTERS)} selected={anime} onselect={(id) => (anime = id as AnimeFilter)} />
 					</div>
 				{/if}
-			</div>
+			</div>{/if}
 			<Problem query={data.first} />
 			{#if data.first.data || !data.first.error}
-				<Row title="Browse" all eager={6} cards={data.first.data && shown.map(feedCard)}>
+				<Row title={selection ? viewTabs.find(({ id }) => id === selection.view)!.label : 'Browse'} all eager={6} cards={data.first.data && shown.map(feedCard)}>
 					{#snippet empty()}
 						<PageState
 							title={filtersActive ? 'No titles match these filters' : 'Nothing here right now'}
@@ -165,6 +193,24 @@
 </Page>
 
 <style>
+	.provider-filters {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-m);
+		padding-bottom: var(--space-l);
+		border-bottom: 1px solid var(--divider);
+	}
+	.anime-toggle {
+		display: flex;
+		align-items: center;
+		gap: var(--space-s);
+		min-height: var(--tabs-height);
+		padding-inline: var(--space-m);
+		border-radius: var(--pill);
+		background: var(--hover);
+	}
 	.filters {
 		display: flex;
 		flex-wrap: wrap;

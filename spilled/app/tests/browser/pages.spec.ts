@@ -24,6 +24,61 @@ const PAGES: [path: string, heading: string][] = [
 	['/support', '']
 ];
 
+test('Home recovers from a watchable failure and refreshes a stale cache without a reload', async ({ page, world }) => {
+	await world.signIn();
+	await world.rule({ path: '/api/watchable', status: 503, times: 1 });
+	await open(page, '/');
+	await expect(page.getByRole('heading', { name: /New episodes/ })).toBeVisible();
+	await markTab(page);
+	await page.evaluate(() => {
+		const now = Date.now.bind(Date);
+		Date.now = () => now() + 120_000;
+	});
+	const dock = page.getByRole('navigation', { name: 'Main' });
+	await dock.getByRole('link', { name: 'Explore' }).click();
+	await expect(page).toHaveURL('/explore');
+	await dock.getByRole('link', { name: 'Home' }).click();
+	await expect(page).toHaveURL('/');
+	await expect(page.getByRole('heading', { name: /New episodes/ })).toBeVisible();
+	expect(await sameTab(page)).toBe(true);
+	expect((await world.seen('/api/watchable')).length).toBeGreaterThan(1);
+});
+
+test('SvetSerialu has episode update filters and a persistent Anime switch, without a VidKing tab', async ({ page, world }, testInfo) => {
+	await page.request.post('/api/fixture/provider-tabs', { data: {} });
+	await open(page, '/source/svetserialu');
+	await expect(page.getByRole('navigation', { name: 'Sources' }).getByRole('link', { name: 'VidKing' })).toHaveCount(0);
+	const updates = page.getByRole('group', { name: 'Updates', exact: true });
+	await expect(updates.getByRole('link', { name: 'New episodes' })).toHaveAttribute('aria-current', 'page');
+	await page.screenshot({ path: testInfo.outputPath('svet-provider.png') });
+	await updates.getByRole('link', { name: 'Newly subtitled' }).click();
+	await expect.poll(async () => (await world.seen('/api/feeds/svetserialu/subtitled-episodes')).length).toBeGreaterThan(0);
+	await updates.getByRole('link', { name: 'Newly dubbed' }).click();
+	const anime = page.getByRole('switch', { name: 'Anime' });
+	await expect(anime).toHaveAttribute('aria-checked', 'false');
+	await anime.click();
+	await expect(anime).toHaveAttribute('aria-checked', 'true');
+	await expect(page.getByRole('main').locator('a[href*="silent-harbour-0"]')).toBeVisible();
+	await page.reload();
+	await expect(anime).toHaveAttribute('aria-checked', 'true');
+	await expect(updates.getByRole('link', { name: 'Newly dubbed' })).toHaveAttribute('aria-current', 'page');
+	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('Bombuj switches Series and Films below the top bar and requests the corresponding feed', async ({ page, world }, testInfo) => {
+	await page.request.post('/api/fixture/provider-tabs', { data: {} });
+	await open(page, '/source/bombuj');
+	const kinds = page.getByRole('group', { name: 'Series or films' });
+	await expect(kinds.getByRole('link', { name: 'Films', exact: true })).toHaveAttribute('aria-current', 'page');
+	await page.screenshot({ path: testInfo.outputPath('bombuj-provider.png') });
+	await kinds.getByRole('link', { name: 'Series', exact: true }).click();
+	await expect.poll(async () => (await world.seen('/api/feeds/bombuj/latest-series')).length).toBeGreaterThan(0);
+	await expect(page.getByRole('group', { name: 'Updates', exact: true }).getByRole('link', { name: 'New episodes' })).toBeVisible();
+	await kinds.getByRole('link', { name: 'Films', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'New films', exact: true })).toBeVisible();
+	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
 for (const [path, heading] of PAGES) {
 	test(`${path} is there before scripts run, and starts cleanly`, async ({ page, world, browser, baseURL }) => {
 		await world.signIn();

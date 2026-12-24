@@ -49,6 +49,8 @@ type LegacyItem = {
 	availability?: string;
 	episode?: { episodeCode?: string | null; episodeTitle?: string | null };
 	audioBuckets?: string[];
+	anime?: boolean;
+	genres?: string[];
 };
 type LegacyModule = {
 	moduleId: string;
@@ -188,6 +190,7 @@ function mapFeedItem(item: LegacyItem) {
 		slug: item.importSlug || item.slug,
 		title: item.title,
 		image: item.posterUrl || null,
+		anime: item.anime ?? (item.genres?.length ? item.genres.some((genre) => /\banime\b/i.test(genre)) : undefined),
 		code: item.episode?.episodeCode || undefined,
 		note: item.episode?.episodeTitle || undefined,
 		audio: array(item.audioBuckets).filter(
@@ -226,6 +229,8 @@ function asLegacyItem(value: unknown): LegacyItem {
 					episodeTitle: text(episode.episodeTitle) || null
 				}
 			: undefined,
+		anime: typeof item.anime === 'boolean' ? item.anime : undefined,
+		genres: array(item.genres).filter((genre): genre is string => typeof genre === 'string'),
 		audioBuckets: array(item.audioBuckets).filter(
 			(bucket): bucket is string => typeof bucket === 'string'
 		)
