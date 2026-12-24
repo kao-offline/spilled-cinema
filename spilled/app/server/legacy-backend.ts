@@ -1,4 +1,5 @@
 import type { Backend } from './backend.ts';
+import { spoken } from '../shared/languages.ts';
 
 type ObjectValue = Record<string, unknown>;
 type LegacyPlayer = {
@@ -63,6 +64,8 @@ type LegacyModule = {
 		feeds: { feedId: string; title: string; itemGranularity?: string }[];
 	};
 };
+/** How many sources one request for a stream goes through. */
+const TRIES = 4;
 type LegacyAnswer = { response: Response; data: unknown };
 
 const language = (value?: string | null) => {
@@ -257,20 +260,39 @@ function findEpisode(show: LegacyShow, code: string): LegacyEpisode | undefined 
 	);
 }
 
+/** The app skips a source that failed by its host, so every answer has to name it the same. */
+function hostOf(player: LegacyPlayer): string {
+	try {
+		return new URL(player.embedUrl).hostname.replace(/^www\./, '');
+	} catch {
+		// Keep the provider name for player URLs that are not absolute.
+		return player.provider || 'source';
+	}
+}
+
+/** "Filemoon" says more than the address it happens to use this month. */
+function hostLabelOf(player: LegacyPlayer): string {
+	const name = player.provider.trim();
+	return /^[a-z][a-z0-9 .-]{2,}$/i.test(name) && !/^(unknown|other|custom|generic|embed|source)$/i.test(name)
+		? name[0]!.toUpperCase() + name.slice(1)
+		: hostOf(player);
+}
+
+/** What was chosen for one title also fits another whose source words it differently. */
+function speaks(player: LegacyPlayer, wanted: string): boolean {
+	const audio = spoken(wanted).audio;
+	return audio !== undefined && spoken(player.language ?? '').audio === audio;
+}
+
 function mapPlayers(players: LegacyPlayer[]) {
 	return players.map((player) => {
-		let host = player.provider || 'source';
-		try {
-			host = new URL(player.embedUrl).hostname.replace(/^www\./, '');
-		} catch {
-			// Keep the provider name for player URLs that are not absolute.
-		}
+		const host = hostOf(player);
 		return {
 			id: player.alias,
 			provider: player.provider,
 			providerLabel: player.provider,
 			host,
-			hostLabel: host,
+			hostLabel: hostLabelOf(player),
 			language: language(player.language),
 			subtitles: player.subtitlesUrl
 				? [{ label: 'Subtitles', url: `/api/subtitle-proxy?url=${encodeURIComponent(player.subtitlesUrl)}`, default: true }]
@@ -569,64 +591,75 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 				const skipped = new Set((url.searchParams.get('skip') ?? '').split(',').filter(Boolean));
 				const requestedSource = url.searchParams.get('source');
 				const requestedLanguage = url.searchParams.get('lang');
-				const selected = episode.players.find((player) => player.alias === requestedSource) ??
-					episode.players.find((player) => !skipped.has(player.alias) && (
-						!requestedLanguage || language(player.language).id === requestedLanguage
-					));
-				if (!selected || skipped.has(selected.alias)) {
-					return responseError(422, 'No playable source matches the selected language.');
+				const left = episode.players.filter(
+					(player) => !skipped.has(player.alias) && !skipped.has(hostOf(player))
+				);
+				let candidates = left;
+				if (requestedSource) candidates = episode.players.filter((player) => player.alias === requestedSource);
+				else if (requestedLanguage) {
+					const exact = left.filter((player) => language(player.language).id === requestedLanguage);
+					candidates = exact.length ? exact : left.filter((player) => speaks(player, requestedLanguage));
 				}
-				const players = episode.players
-					.filter((player) => !skipped.has(player.alias))
-					.map((player) => ({
-						alias: player.alias,
-						provider: player.provider,
-						label: player.label,
-						language: player.language,
-						sourcePageUrl: player.sourcePageUrl,
-						embedUrl: player.embedUrl,
-						subtitlesUrl: player.subtitlesUrl,
-						streamUrl: player.streamUrl,
-						streamType: player.streamType,
-						streamRefererUrl: player.streamRefererUrl,
-						resolvedAt: player.resolvedAt
-					}));
-				const resolved = await requestLegacy('/api/player/playback-resolve', 'POST', request, {
-					episodeId: episode.id,
-					showTitle: show.title,
-					episodeTitle: episode.episodeTitle,
-					seasonNumber: episode.seasonNumber,
-					episodeNumber: episode.episodeNumber,
-					activePlayerAlias: selected.alias,
-					players
-				});
-				if (!resolved.response.ok) return Response.json(resolved.data, { status: resolved.response.status });
-				const playback = object(resolved.data);
-				const stream = text(playback.playbackUrl);
-				if (!stream) return responseError(502, 'The legacy server resolved no playable stream.');
-				const streamType = text(playback.streamType);
-				if (streamType === 'embed' || streamType === 'dash' || streamType === 'unknown') {
-					return responseError(422, `The selected source returned an unsupported stream type (${streamType}).`);
+				let failure = responseError(422, 'No playable source matches the selected language.');
+				// A source that gives no stream is no reason to stop: the next one may.
+				for (const selected of candidates.slice(0, TRIES)) {
+					const resolved = await requestLegacy('/api/player/playback-resolve', 'POST', request, {
+						episodeId: episode.id,
+						showTitle: show.title,
+						episodeTitle: episode.episodeTitle,
+						seasonNumber: episode.seasonNumber,
+						episodeNumber: episode.episodeNumber,
+						activePlayerAlias: selected.alias,
+						players: (requestedSource ? episode.players : left).map((player) => ({
+							alias: player.alias,
+							provider: player.provider,
+							label: player.label,
+							language: player.language,
+							sourcePageUrl: player.sourcePageUrl,
+							embedUrl: player.embedUrl,
+							subtitlesUrl: player.subtitlesUrl,
+							streamUrl: player.streamUrl,
+							streamType: player.streamType,
+							streamRefererUrl: player.streamRefererUrl,
+							resolvedAt: player.resolvedAt
+						}))
+					});
+					if (!resolved.response.ok) {
+						failure = Response.json(resolved.data, { status: resolved.response.status });
+						continue;
+					}
+					const playback = object(resolved.data);
+					const stream = text(playback.playbackUrl);
+					if (!stream) {
+						failure = responseError(502, 'The legacy server resolved no playable stream.');
+						continue;
+					}
+					const streamType = text(playback.streamType);
+					if (streamType === 'embed' || streamType === 'dash' || streamType === 'unknown') {
+						failure = responseError(422, `The selected source returned an unsupported stream type (${streamType}).`);
+						continue;
+					}
+					return Response.json({
+						id: selected.alias,
+						stream,
+						kind: streamType === 'hls' ? 'hls' : 'file',
+						host: hostOf(selected),
+						hostLabel: hostLabelOf(selected),
+						language: language(selected.language),
+						languages: [...new Map(episode.players.map((player) => {
+							const item = language(player.language);
+							return [item.id, item] as const;
+						})).values()],
+						subtitles: selected.subtitlesUrl
+							? [{
+									label: 'Subtitles',
+									url: `/api/subtitle-proxy?url=${encodeURIComponent(selected.subtitlesUrl)}`,
+									default: true
+								}]
+							: []
+					});
 				}
-				return Response.json({
-					id: selected.alias,
-					stream,
-					kind: streamType === 'hls' ? 'hls' : 'file',
-					host: selected.provider,
-					hostLabel: selected.label,
-					language: language(selected.language),
-					languages: [...new Map(episode.players.map((player) => {
-						const item = language(player.language);
-						return [item.id, item] as const;
-					})).values()],
-					subtitles: selected.subtitlesUrl
-						? [{
-								label: 'Subtitles',
-								url: `/api/subtitle-proxy?url=${encodeURIComponent(selected.subtitlesUrl)}`,
-								default: true
-							}]
-						: []
-				});
+				return failure;
 			}
 		}
 

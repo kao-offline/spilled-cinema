@@ -286,3 +286,43 @@ describe('legacy backend compatibility', () => {
 		expect(await response?.json()).toMatchObject({ code: 'not_available' });
 	});
 });
+
+describe('finding a stream that works', () => {
+	const player = (alias: string, host: string, language: string) => ({
+		alias, provider: host, label: alias, language, embedUrl: `https://${host}.example/e/1`
+	});
+	const show = {
+		slug: 'show', title: 'Show', mediaType: 'serial',
+		episodes: [{
+			id: 'e1', seasonNumber: 1, episodeNumber: 1, episodeCode: 's01e01', episodeTitle: null, selectedPlayerAlias: 'a',
+			players: [player('a', 'alpha', 'CZ dabing'), player('b', 'beta', 'CZ dabing'), player('c', 'gamma', 'English audio + CZ/SK subtitles')]
+		}]
+	};
+	const setup = (dead: string[] = []) =>
+		legacyBackend('http://legacy.local', (async (input: RequestInfo | URL, init?: RequestInit) => {
+			const path = new URL(String(input)).pathname;
+			if (path === '/api/provider-import') return Response.json({ show });
+			const { activePlayerAlias } = JSON.parse(String(init?.body));
+			if (dead.includes(activePlayerAlias)) return Response.json({ error: 'Gone.' }, { status: 502 });
+			return Response.json({ playbackUrl: `/media/${activePlayerAlias}`, streamType: 'hls' });
+		}) as typeof fetch);
+	const play = async (query: string, dead?: string[]) => {
+		const response = await setup(dead).handle(new Request(`http://web.local/api/titles/svetserialu/series/show/s01e01/play${query}`), '');
+		return { status: response!.status, ...((await response!.json()) as { id?: string; host?: string }) };
+	};
+
+	it('skips a source by the host it was told', async () => {
+		const first = await play('');
+		expect(first).toMatchObject({ id: 'a', host: 'alpha.example' });
+		expect(await play(`?skip=${first.host}`)).toMatchObject({ id: 'b' });
+	});
+	it('goes on to the next one when a source gives no stream', async () => {
+		expect(await play('', ['a'])).toMatchObject({ status: 200, id: 'b' });
+		expect(await play('', ['a', 'b', 'c'])).toMatchObject({ status: 502 });
+	});
+	it('understands a language in other words than the source uses', async () => {
+		expect(await play('?lang=en')).toMatchObject({ id: 'c' });
+		expect(await play('?lang=czech-audio')).toMatchObject({ id: 'a' });
+		expect(await play('?lang=sk')).toMatchObject({ status: 422 });
+	});
+});
