@@ -18,6 +18,7 @@ import {
 import type {
   ExploreAudioBucket,
   ExploreItem,
+  ImportScope,
   ProviderFeedResponse,
   ProviderModuleManifest,
 } from "../lib/types";
@@ -30,7 +31,7 @@ export type ProviderModuleAdapter = {
   providerId: IntegrationId;
   getFeed?: (feedId: string, args: { cursor?: string | null; limit?: number; fresh?: boolean; svetserialuCredentials?: SvetSerialuCredentials | null }) => Promise<ProviderFeedResponse>;
   search?: (query: string, args?: { svetserialuCredentials?: SvetSerialuCredentials | null }) => Promise<ExploreItem[]>;
-  import?: (slug: string, mediaType?: "movie" | "serial", args?: { svetserialuCredentials?: SvetSerialuCredentials | null }) => Promise<unknown>;
+  import?: (slug: string, mediaType?: "movie" | "serial", args?: { svetserialuCredentials?: SvetSerialuCredentials | null; scope?: ImportScope }) => Promise<unknown>;
   resolvePlayer?: (...args: unknown[]) => Promise<unknown>;
   download?: (...args: unknown[]) => Promise<unknown>;
 };
@@ -298,7 +299,7 @@ const providerAdapters: Record<string, ProviderModuleAdapter> = {
       return results.map(createSvetSearchItem);
     },
     async import(slug, _mediaType, args) {
-      return await fetchSvetSerialuShow(slug, args?.svetserialuCredentials);
+      return await fetchSvetSerialuShow(slug, args?.svetserialuCredentials, args?.scope);
     },
   },
   bombuj: {
@@ -314,8 +315,8 @@ const providerAdapters: Record<string, ProviderModuleAdapter> = {
       const results = await searchBombuj(query);
       return results.map(createBombujSearchItem);
     },
-    async import(slug, mediaType) {
-      return await fetchBombujMovie(slug, mediaType);
+    async import(slug, mediaType, args) {
+      return await fetchBombujMovie(slug, mediaType, args?.scope);
     },
   },
 };

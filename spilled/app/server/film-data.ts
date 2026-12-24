@@ -110,6 +110,8 @@ const ORDER = ['episodes', 'films', 'series', 'dubbed', 'subtitled'];
 const LEAST = 4;
 /** How long finding a title on the other sources may take once nothing else plays. */
 const OTHERS = 12_000;
+/** How long a page that already plays waits for episodes only another source has. */
+const EXTRA = 900;
 
 export function withFilmData(media: Backend, options: FilmDataOptions = {}): Backend {
 	const { tmdb, artworkFile, mayChoose = async () => false, patience = 3500 } = options;
@@ -327,11 +329,19 @@ export function withFilmData(media: Backend, options: FilmDataOptions = {}): Bac
 		const answer = await media.handle(request, clientIp);
 		if (!answer?.ok) return answer;
 		const own = (await answer.json()) as Title;
+		const knowing = filmOf(own);
+		// The episodes of this source are on their way before the others have answered.
+		if (own.kind === 'series') {
+			void knowing
+				.then((film) => film && tmdb!.episodes(film.tmdbId, own.seasons.map((season) => season.number)))
+				.catch(() => {});
+		}
 		const [film, others] = await Promise.all([
-			within(filmOf(own), patience),
+			within(knowing, patience),
 			within(
 				linked(request, clientIp, own).then((refs) => Promise.all(refs.map((other) => titleAt(request, clientIp, other)))),
-				patience
+				// What plays already doesn't wait long for more. The next visit has it.
+				own.playable === false ? patience : Math.min(patience, EXTRA)
 			)
 		]);
 		// Episodes another source has already, in their place.

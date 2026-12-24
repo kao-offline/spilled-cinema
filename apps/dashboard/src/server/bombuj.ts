@@ -1,5 +1,6 @@
-import type { ImportedShow, LibraryEpisode, PlayerAlias } from "../lib/types";
+import type { ImportedShow, ImportScope, LibraryEpisode, PlayerAlias } from "../lib/types";
 import { enrichArtwork } from "./artwork";
+import { inImportScope, NO_ARTWORK, seasonsInScope } from "./import-scope";
 import { searchExternalTitles, type ExternalTitleCandidate } from "./external-title-search";
 import {
   compareSearchScores,
@@ -593,7 +594,7 @@ function parseBombujSerialEpisodeList(html: string, seasonNumber: number) {
   return results;
 }
 
-async function fetchBombujSerial(rawSlug: string): Promise<ImportedShow> {
+async function fetchBombujSerial(rawSlug: string, scope?: ImportScope): Promise<ImportedShow> {
   const serialPageUrl = `${SERIES_BASE_URL}/serial-${rawSlug}`;
   const headers = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0" };
   const html = await fetchText(serialPageUrl, { headers }).catch(() => "");
@@ -607,7 +608,7 @@ async function fetchBombujSerial(rawSlug: string): Promise<ImportedShow> {
   const description = stripTags(matchOne(html, /<div class="desc"[^>]*>([\s\S]*?)<\/div>/i) ?? "");
   let posterUrl = matchOne(html, /<meta property="og:image"\s*content="([^"]+)"/i) ?? null;
   const yearHint = title.match(/\b(19\d{2}|20\d{2})\b/)?.[1] ?? altTitle.match(/\b(19\d{2}|20\d{2})\b/)?.[1] ?? null;
-  const csfdMeta = await fetchCsfdMovieMeta(title, yearHint);
+  const csfdMeta = scope ? null : await fetchCsfdMovieMeta(title, yearHint);
 
   if (posterUrl) {
     if (posterUrl.startsWith("//")) {
@@ -625,7 +626,7 @@ async function fetchBombujSerial(rawSlug: string): Promise<ImportedShow> {
     throw new Error(`No Bombuj season lists found for "${rawSlug}".`);
   }
 
-  const episodesBySeason = await mapWithConcurrency(seasonNumbers, 3, async (seasonNumber) => {
+  const episodesBySeason = await mapWithConcurrency(seasonsInScope(seasonNumbers, scope), scope ? 6 : 3, async (seasonNumber) => {
     const listHtml = await fetchText(
       `${SERIES_BASE_URL}/epizody/ajax2.php?url=${encodeURIComponent(rawSlug)}&seria=${seasonNumber}`,
       { headers: { ...headers, Referer: serialPageUrl, "X-Requested-With": "XMLHttpRequest" } },
@@ -634,12 +635,13 @@ async function fetchBombujSerial(rawSlug: string): Promise<ImportedShow> {
   });
 
   const importedAt = Date.now();
-  const resolvedEpisodes = await mapWithConcurrency(episodesBySeason.flat(), 3, async (episode) => {
+  const resolvedEpisodes = await mapWithConcurrency(episodesBySeason.flat(), scope ? 12 : 3, async (episode) => {
+    const wanted = inImportScope(episode, scope);
     let players: LibraryEpisode["players"] = [];
     try {
-      const episodeHtml = await fetchText(episode.episodeUrl, {
+      const episodeHtml = wanted ? await fetchText(episode.episodeUrl, {
         headers: { ...headers, Referer: serialPageUrl },
-      }).catch(() => "");
+      }).catch(() => "") : "";
       if (episodeHtml) {
         players = await extractBombujPlayersFromHtml(episodeHtml, episode.episodeUrl, SERIES_BASE_URL, headers, episode.language);
       }
@@ -647,7 +649,7 @@ async function fetchBombujSerial(rawSlug: string): Promise<ImportedShow> {
       players = [];
     }
 
-    if (players.length === 0) {
+    if (wanted && players.length === 0) {
       players.push({
         alias: "bombuj-native" as PlayerAlias,
         provider: "bombuj-native",
@@ -670,7 +672,7 @@ async function fetchBombujSerial(rawSlug: string): Promise<ImportedShow> {
       episodeTitle: null,
       episodeUrl: episode.episodeUrl,
       players,
-      selectedPlayerAlias: players[0].alias,
+      selectedPlayerAlias: players[0]?.alias ?? "",
       importedAt,
     } satisfies LibraryEpisode;
   });
@@ -687,7 +689,7 @@ async function fetchBombujSerial(rawSlug: string): Promise<ImportedShow> {
   const yearWithRating = yearText
     ? `${yearText}${csfdMeta?.rating !== null && csfdMeta?.rating !== undefined ? ` - CSFD ${csfdMeta.rating}%` : ""}`
     : (csfdMeta?.rating !== null && csfdMeta?.rating !== undefined ? `CSFD ${csfdMeta.rating}%` : null);
-  const artwork = await enrichArtwork({
+  const artwork = scope ? NO_ARTWORK : await enrichArtwork({
     mediaType: "tv",
     title,
     altTitle: altTitle || null,
@@ -710,6 +712,7 @@ async function fetchBombujSerial(rawSlug: string): Promise<ImportedShow> {
     availableSeasons: [...new Set(resolvedEpisodes.map((episode) => episode.seasonNumber))].sort((a, b) => a - b),
     importedAt,
     mediaType: "serial",
+    ...(scope ? { playersPending: true } : {}),
     episodes: resolvedEpisodes,
   };
 }
@@ -718,7 +721,7 @@ async function fetchBombujSerial(rawSlug: string): Promise<ImportedShow> {
  * Basic Bombuj Extractor Skeleton 
  * NOTE: Bombuj leverages anti-bot mechanics. This initial scraper creates a skeleton implementation.
  */
-export async function fetchBombujMovie(slug: string, mediaType?: "movie" | "serial"): Promise<ImportedShow> {
+export async function fetchBombujMovie(slug: string, mediaType?: "movie" | "serial", scope?: ImportScope): Promise<ImportedShow> {
   const isDirectUrl = slug.startsWith("http");
   const episodePart = mediaType === "serial" ? parseBombujEpisodeSlug(slug) : null;
   const isSerial = mediaType === "serial" || slug.includes("serial") || Boolean(episodePart);
@@ -727,7 +730,7 @@ export async function fetchBombujMovie(slug: string, mediaType?: "movie" | "seri
     .replace(/^serial-/, "");
 
   if (isSerial && !episodePart && !isDirectUrl) {
-    return await fetchBombujSerial(rawSlug);
+    return await fetchBombujSerial(rawSlug, scope);
   }
 
   const siteBaseUrl = isSerial ? SERIES_BASE_URL : MOVIE_BASE_URL;

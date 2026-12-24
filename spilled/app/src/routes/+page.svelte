@@ -33,12 +33,17 @@
 
 	/** The newest saved title with a picture, or something to start with for a new visitor. */
 	const saved = $derived(topTitle(vault.playable));
-	const fresh = $derived(
-		saved || !vault.known ? undefined : rails.flatMap((rail) => rail.items).find((item) => item.backdrop)
-	);
+	const start = $derived.by(() => {
+		if (saved || !vault.known) return undefined;
+		const suggested = rails.flatMap((rail) => rail.items).find((item) => item.backdrop);
+		if (suggested) return { ...suggested, logo: undefined, meta: [suggested.year, suggested.kind === 'movie' ? 'Film' : 'Series'] };
+		const added = (feeds ?? []).flatMap((feed) => feed.items).filter((item) => item.backdrop && item.logo);
+		const item = added.find((one) => one.kind === 'movie') ?? added[0];
+		return item && { ...item, href: feedCard(item).href, play: undefined, rating: undefined, overview: undefined, meta: [item.kind === 'movie' ? 'Film' : 'Series'] };
+	});
 	const play = $derived.by(() => {
-		if (fresh?.play) return { label: 'Play', href: fresh.play, icon: 'play' as const };
-		if (fresh) return { label: 'Details', href: fresh.href };
+		if (start?.play) return { label: 'Play', href: start.play, icon: 'play' as const };
+		if (start) return { label: 'Details', href: start.href };
 		const title = saved && titleFromItem(saved);
 		const next = title && nextUp(title, (code) => vault.progressFor(saved, code));
 		if (!next) return saved && { label: 'Details', href: itemHref(saved) };
@@ -98,7 +103,7 @@
 	{#if heroActions.length}<Actions actions={heroActions} />{/if}
 {/snippet}
 
-<Page title="Spilled Cinema" tab="" kind="home" art={saved?.backdrop ?? fresh?.backdrop}>
+<Page title="Spilled Cinema" tab="" kind="home" art={saved?.backdrop ?? start?.backdrop}>
 	{#snippet hero()}
 		<h1 class="unseen">Spilled Cinema</h1>
 		{#if saved}
@@ -108,10 +113,11 @@
 		{:else}
 			<Hero
 				kind="home"
-				title={fresh?.title ?? ''}
-				rating={fresh?.rating}
-				meta={fresh ? [fresh.year, fresh.kind === 'movie' ? 'Film' : 'Series'] : []}
-				text={fresh?.overview}
+				title={start?.title ?? ''}
+				rating={start?.rating}
+				logo={start?.logo}
+				meta={start?.meta ?? []}
+				text={start?.overview}
 			>
 				{@render buttons()}
 			</Hero>

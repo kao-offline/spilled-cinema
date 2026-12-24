@@ -35,8 +35,12 @@ type LegacyShow = {
 	posterUrl?: string | null;
 	backdropUrl?: string | null;
 	availableSeasons?: number[];
+	/** Episodes without players may still have some: only a part was looked up. */
+	playersPending?: boolean;
 	episodes: LegacyEpisode[];
 };
+/** Looking up the players of a whole series takes long, so only what is needed is asked for. */
+type Scope = { players?: false; seasonNumber?: number; episodeCode?: string };
 type LegacyItem = {
 	title: string;
 	slug: string;
@@ -166,6 +170,7 @@ function legacyShow(value: unknown): LegacyShow {
 		availableSeasons: array(item.availableSeasons).filter(
 			(season): season is number => typeof season === 'number'
 		),
+		playersPending: item.playersPending === true,
 		episodes: episodes.filter((episode): episode is LegacyEpisode => episode !== undefined)
 	};
 }
@@ -349,13 +354,18 @@ function mapTitle(provider: string, kindValue: string, show: LegacyShow, provide
 					number: episode.episodeNumber,
 					title: episode.episodeTitle,
 					language: episode.players[0]?.language || null,
-					playable: episode.players.length > 0
+					playable: show.playersPending || episode.players.length > 0
 				}))
 			})),
 		alternatives: [],
-		playable: show.episodes.some((episode) => episode.players.length > 0)
+		playable: show.episodes.some((episode) => show.playersPending || episode.players.length > 0)
 	};
 }
+
+/** How long an answer about a title is used as it is, and how long while a new one comes. */
+const FRESH = 5 * 60_000;
+const USABLE = 24 * 60 * 60_000;
+const MOST_KEPT = 400;
 
 export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch = globalThis.fetch): Backend {
 	const base = new URL(origin);
@@ -418,28 +428,50 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 		request: Request,
 		provider: string,
 		kindValue: string,
-		slug: string
+		slug: string,
+		scope: Scope
 	): Promise<LegacyShow> {
-		const key = `${provider}:${kindValue}:${slug}`;
+		// A film is one page, so it always comes whole.
+		const part = kindValue === 'series' ? scope : undefined;
+		const key = JSON.stringify([provider, kindValue, slug, part]);
 		const prior = imported.get(key);
-		if (prior && Date.now() - prior.at < 60_000) return prior.promise;
-		const promise = requestLegacy('/api/provider-import', 'POST', request, {
+		const age = prior ? Date.now() - prior.at : Infinity;
+		if (prior && age < FRESH) return prior.promise;
+		// Someone else may wait for this too, so it goes on when the visitor leaves.
+		const lasting = new Request(request.url, { headers: request.headers });
+		const promise = requestLegacy('/api/provider-import', 'POST', lasting, {
 			moduleId: provider,
 			slug,
-			mediaType: legacyMediaType(kindValue)
+			mediaType: legacyMediaType(kindValue),
+			...(part ? { scope: part } : {})
 		}).then((answer) => {
 			if (!answer.response.ok) {
 				throw new Error(`Legacy provider import failed (${answer.response.status}).`);
 			}
 			return legacyShow(object(answer.data).show);
 		});
-		imported.set(key, { at: Date.now(), promise });
-		try {
-			return await promise;
-		} catch (cause) {
-			imported.delete(key);
-			throw cause;
-		}
+		const next = { at: Date.now(), promise };
+		imported.delete(key);
+		if (imported.size >= MOST_KEPT) imported.delete(imported.keys().next().value!);
+		imported.set(key, next);
+		promise.catch(() => {
+			if (imported.get(key) !== next) return;
+			if (prior && age < USABLE) imported.set(key, prior);
+			else imported.delete(key);
+		});
+		// An episode list hardly changes: show the last one while the new one comes.
+		return part?.players === false && prior && age < USABLE ? prior.promise : promise;
+	}
+	/** One episode with its players. */
+	async function loadEpisode(request: Request, provider: string, kindValue: string, slug: string, code: string) {
+		const list = await loadShow(request, provider, kindValue, slug, { players: false });
+		const listed = findEpisode(list, code);
+		if (!listed || !list.playersPending) return { show: list, episode: listed };
+		const show = await loadShow(request, provider, kindValue, slug, {
+			seasonNumber: listed.seasonNumber,
+			...(listed.episodeCode ? { episodeCode: listed.episodeCode } : {})
+		});
+		return { show, episode: findEpisode(show, code) };
 	}
 
 	async function handle(request: Request): Promise<Response | null> {
@@ -575,7 +607,13 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 			const slug = decodeURIComponent(languagesMatch[3]!);
 			const seasonParam = url.searchParams.get('season');
 			const season = seasonParam === null ? undefined : Number(seasonParam);
-			const show = await loadShow(request, provider, kindValue, slug);
+			const show = await loadShow(
+				request,
+				provider,
+				kindValue,
+				slug,
+				season !== undefined && Number.isFinite(season) ? { seasonNumber: season } : {}
+			);
 			const episodes: Record<string, ReturnType<typeof language>[]> = {};
 			for (const episode of show.episodes) {
 				if (season !== undefined && Number.isFinite(season) && episode.seasonNumber !== season) continue;
@@ -597,13 +635,13 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 			const slug = decodeURIComponent(titleMatch[3]!);
 			const code = titleMatch[4] ? decodeURIComponent(titleMatch[4]) : undefined;
 			const operation = titleMatch[5];
-			const show = await loadShow(request, provider, kindValue, slug);
 			if (!code) {
+				const show = await loadShow(request, provider, kindValue, slug, { players: false });
 				const providers = await modules(request);
 				const label = providers.find((item) => item.moduleId === provider)?.displayName ?? provider;
 				return Response.json(mapTitle(provider, kindValue, show, label));
 			}
-			const episode = findEpisode(show, code);
+			const { show, episode } = await loadEpisode(request, provider, kindValue, slug, code);
 			if (!episode) return responseError(404, 'This episode is not available.');
 			if (operation === 'players') {
 				return Response.json({ players: mapPlayers(episode.players) });

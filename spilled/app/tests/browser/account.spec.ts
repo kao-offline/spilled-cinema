@@ -13,7 +13,7 @@ test('a private server asks for a login, then goes where you were going', async 
 	await page.getByLabel('Password').fill(PASSWORD);
 	await page.getByLabel('Password').press('Enter');
 	await expect(page).toHaveURL(`${PRIVATE}/search?q=harbour`);
-	await expect(page.getByRole('link', { name: /Silent Harbour, Series/ }).first()).toBeVisible();
+	await expect(page.getByRole('link', { name: /Silent Harbour,? Series/ }).first()).toBeVisible();
 
 	// The session outlives the tab.
 	await open(page, PRIVATE);

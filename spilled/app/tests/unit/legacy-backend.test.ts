@@ -326,3 +326,46 @@ describe('finding a stream that works', () => {
 		expect(await play('?lang=sk')).toMatchObject({ status: 422 });
 	});
 });
+
+describe('a long series', () => {
+	const players = [{ alias: 'a', provider: 'alpha', label: 'a', language: 'CZ dabing', embedUrl: 'https://alpha.example/e/1' }];
+	const setup = () => {
+		const scopes: unknown[] = [];
+		const backend = legacyBackend('http://legacy.local', (async (input: RequestInfo | URL, init?: RequestInit) => {
+			const path = new URL(String(input)).pathname;
+			if (path === '/api/provider-modules') return Response.json({ modules: [] });
+			if (path !== '/api/provider-import') return Response.json({ playbackUrl: '/media/a', streamType: 'hls' });
+			const { scope } = JSON.parse(String(init?.body));
+			scopes.push(scope);
+			const episodes = [1, 2].map((n) => {
+				const episodeCode = `s01e0${n}`;
+				const wanted = scope?.players !== false && (!scope?.episodeCode || scope.episodeCode === episodeCode);
+				return { id: `e${n}`, seasonNumber: 1, episodeNumber: n, episodeCode, players: wanted ? players : [] };
+			});
+			return Response.json({ show: { slug: 'long', title: 'Long', mediaType: 'serial', playersPending: Boolean(scope), episodes } });
+		}) as typeof fetch);
+		const get = async (path: string) =>
+			(await backend.handle(new Request(`http://web.local/api/titles/svetserialu/series/long${path}`), ''))!.json();
+		return { scopes, get };
+	};
+
+	it('is listed without looking up any players, and can still be watched', async () => {
+		const { scopes, get } = setup();
+		const title = await get('');
+		expect(title.playable).toBe(true);
+		expect(title.seasons[0].episodes.map((episode: { playable: boolean }) => episode.playable)).toEqual([true, true]);
+		await get('');
+		expect(scopes).toEqual([{ players: false }]);
+	});
+	it('looks up the players of the one episode that is opened', async () => {
+		const { scopes, get } = setup();
+		expect((await get('/s01e02/players')).players).toHaveLength(1);
+		expect(await get('/s01e02/play')).toMatchObject({ id: 'a' });
+		expect(scopes).toEqual([{ players: false }, { seasonNumber: 1, episodeCode: 's01e02' }]);
+	});
+	it('knows the languages of one season', async () => {
+		const { scopes, get } = setup();
+		expect(Object.keys((await get('/languages?season=1')).episodes)).toEqual(['s01e01', 's01e02']);
+		expect(scopes).toEqual([{ seasonNumber: 1 }]);
+	});
+});
