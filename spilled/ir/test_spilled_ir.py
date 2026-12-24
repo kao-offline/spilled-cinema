@@ -39,6 +39,15 @@ class PressesTest(unittest.TestCase):
         self.assertIsNone(presses.take(record(77, RC5), 1.01))
 
 
+class DecodersTest(unittest.TestCase):
+    def test_all_of_them_are_switched_on_together(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            protocols = Path(folder, "protocols")
+            protocols.write_text("rc-5 [nec] sony xmp [lirc]\n")
+            ir.Receiver(Path(folder)).listen_to({"nec", "sony", "rc-mm"})
+            self.assertEqual(protocols.read_text(), "none +nec +sony")
+
+
 class FakeReceiver:
     """A pipe instead of the infrared receiver."""
 

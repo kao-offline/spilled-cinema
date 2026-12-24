@@ -105,7 +105,8 @@ class Receiver:
 
     def listen_to(self, decoders: set[str]) -> None:
         known = (self.path / "protocols").read_text().replace("[", "").replace("]", "").split()
-        (self.path / "protocols").write_text(" ".join(d for d in known if d in decoders))
+        # A name without a plus would switch off the ones before it.
+        (self.path / "protocols").write_text(" ".join(["none", *(f"+{d}" for d in known if d in decoders)]))
 
     def load(self, codes: dict[int, tuple[str, str]]) -> None:
         """`codes` has a key and a decoder for every code."""
