@@ -32,15 +32,21 @@ test('Home recovers from a watchable failure and refreshes a stale cache without
 		if (watchableRequests === 1) await route.fulfill({ status: 500, json: { error: 'Temporary catalogue failure' } });
 		else await route.continue();
 	});
+	const failed = page.waitForResponse((response) => new URL(response.url()).pathname === '/watchable' && response.status() === 500, { timeout: 15_000 });
+	const recovered = page.waitForResponse((response) => new URL(response.url()).pathname === '/watchable' && response.status() === 200, { timeout: 15_000 });
 	await open(page, '/');
+	await (await failed).finished();
 	await expect(page.getByRole('heading', { name: /New episodes/ })).toBeVisible();
 	await markTab(page);
 	const dock = page.getByRole('navigation', { name: 'Main' });
-	const recovered = page.waitForResponse((response) => new URL(response.url()).pathname === '/watchable' && response.status() === 200);
 	await dock.getByRole('link', { name: 'Explore' }).click();
 	await expect(page).toHaveURL('/explore');
+	await dock.getByRole('link', { name: 'Home' }).click();
+	await expect(page).toHaveURL('/');
 	await (await recovered).finished();
 	await expect.poll(() => watchableRequests).toBeGreaterThan(1);
+	await dock.getByRole('link', { name: 'Explore' }).click();
+	await expect(page).toHaveURL('/explore');
 	await page.evaluate(() => {
 		const now = Date.now.bind(Date);
 		Date.now = () => now() + 120_000;
