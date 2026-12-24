@@ -95,4 +95,13 @@ describe('existing account backend with legacy providers', () => {
 		}
 		expect(fetcher).not.toHaveBeenCalled();
 	});
+
+	it('sends the owner\'s pages and the phone remote to the account server', async () => {
+		const { backend, fetcher, mediaHandle } = fixture();
+		for (const path of ['/api/admin/accounts', '/api/admin/settings', '/api/remote/events?token=x']) {
+			await backend.handle(new Request(`http://web.example${path}`, { headers: { cookie: 'session=member' } }), '192.0.2.1');
+			expect(String(fetcher.mock.calls.at(-1)?.[0])).toBe(`http://accounts.example${path}`);
+		}
+		expect(mediaHandle).not.toHaveBeenCalled();
+	});
 });

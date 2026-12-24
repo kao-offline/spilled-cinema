@@ -1,7 +1,7 @@
 import type { Backend } from './backend.ts';
 
 /** Account APIs keep their existing contract, cookies and authorization checks. */
-const ACCOUNT_PATH = /^\/api\/(?:session|status|login|logout|setup|account(?:\/[^?]*)?|profiles(?:\/[^?]*)?|passkey(?:\/[^?]*)?)$/;
+const ACCOUNT_PATH = /^\/api\/(?:session|status|login|logout|setup|account(?:\/[^?]*)?|profiles(?:\/[^?]*)?|passkey(?:\/[^?]*)?|admin\/[^?]*|remote\/[^?]*)$/;
 
 /** Use an existing account server while provider calls use the legacy adapter. */
 export function withAccounts(media: Backend, accounts: Backend): Backend {
