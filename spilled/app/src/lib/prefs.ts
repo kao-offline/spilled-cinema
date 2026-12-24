@@ -8,6 +8,7 @@ export type PrefKey =
 	| 'spilled-fit'
 	| 'spilled-cues'
 	| 'spilled-remote'
+	| 'spilled-keys'
 	| 'spilled-autoplay'
 	| 'spilled-look'
 	| 'spilled-motion'

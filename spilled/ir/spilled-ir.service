@@ -1,0 +1,20 @@
+[Unit]
+Description=Lets the Spilled app learn an infrared remote
+After=spilled-ir-keymap.service
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/libexec/spilled_ir.py
+# The addresses Spilled is opened at. No other page may use this.
+Environment="SPILLED_ORIGINS=https://spilled.example"
+StateDirectory=spilled-ir
+Restart=on-failure
+RestartSec=3
+MemoryMax=64M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+RestrictAddressFamilies=AF_INET AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

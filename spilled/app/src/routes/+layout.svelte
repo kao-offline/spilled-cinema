@@ -2,6 +2,7 @@
 	import '#lib/design/theme.css';
 	import { afterNavigate, beforeNavigate, goto, onNavigate, refreshAll } from '$app/navigation';
 	import { navigating, page, updated } from '$app/state';
+	import { browser } from '$app/env';
 	import { onMount } from 'svelte';
 	import { markHydrated } from '#lib/api/load.ts';
 	import { reads, tabCache } from '#lib/api/index.ts';
@@ -14,6 +15,8 @@
 	import { Here } from '#lib/here.svelte.ts';
 	import { prefetchOnIntent } from '#lib/prefetch.ts';
 	import { getPref } from '#lib/prefs.ts';
+	import { listenToKeys } from '#lib/remote/keys.ts';
+	import { remoteSetup } from '#lib/remote/open.svelte.ts';
 	import { settings } from '#lib/settings.svelte.ts';
 	import Dock from '#lib/ui/Dock.svelte';
 	import type { IconName } from '#lib/ui/icons.ts';
@@ -24,6 +27,8 @@
 	import { finder } from '#lib/watchable.ts';
 
 	let { data, children } = $props();
+	// Before a page or the player listens.
+	if (browser) listenToKeys();
 	const session = $derived(data.session.data);
 	const watching = $derived(/^\/(watch|file|device)\//.test(page.url.pathname));
 	/** The way in: nothing to go to yet. */
@@ -68,6 +73,12 @@
 	const find = $derived(allowed ? finder(data.providers?.data, here.list) : undefined);
 	$effect(() => {
 		if (find) data.vault.watchable(find);
+	});
+
+	let RemoteSetup = $state.raw<(typeof import('#lib/remote/RemoteSetup.svelte'))['default']>();
+	$effect(() => {
+		if (!remoteSetup.open || RemoteSetup) return;
+		void import('#lib/remote/RemoteSetup.svelte').then((m) => (RemoteSetup = m.default), () => (remoteSetup.open = false));
 	});
 
 	// ------------------------------------------------------------------- settings
@@ -249,6 +260,10 @@
 		session={data.session}
 		onclose={() => history.go(-depth())}
 	/>
+{/if}
+
+{#if remoteSetup.open && RemoteSetup}
+	<RemoteSetup onclose={() => (remoteSetup.open = false)} />
 {/if}
 
 <Notice notice={notices.current} onclose={() => notices.hide()} />
