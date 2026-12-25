@@ -141,6 +141,39 @@ export class Tmdb {
 		});
 	}
 
+	/** Films and series that go by this name in any language, the likeliest first, with their names here. */
+	search(query: string): Promise<{ kind: Kind; id: number; names: string[] }[]> {
+		return this.#keep(`search:${plainName(query)}`, DAY, async () => {
+			// TMDB looks through every name either way. The language is that of the names it answers with.
+			const pages = await Promise.all(
+				['en-US', 'cs-CZ', 'sk-SK'].map((language) => this.#get('/search/multi', { query, language, include_adult: 'false' }))
+			);
+			const found = new Map<string, { kind: Kind; id: number; names: string[]; votes: number }>();
+			for (const item of pages.flatMap((page) => list(page?.results))) {
+				if (item.media_type !== 'movie' && item.media_type !== 'tv') continue;
+				const key = `${item.media_type}:${item.id}`;
+				const one = found.get(key) ?? { kind: item.media_type === 'tv' ? 'series' : 'movie', id: item.id, names: [], votes: item.vote_count ?? 0 };
+				one.names = [...new Set([...one.names, ...namesOf(item)])];
+				found.set(key, one);
+			}
+			const all = [...found.values()];
+			// Hardly anyone has seen the rest, so no source has them, unless there is nothing else.
+			const known = all.filter((one) => one.votes >= 20);
+			return (known.length ? known : all).map(({ kind, id, names }) => ({ kind, id, names }));
+		});
+	}
+
+	/** What a title is called where the sources are from. */
+	names(kind: Kind, id: number): Promise<string[]> {
+		return this.#keep(`names:${kind}:${id}`, 14 * DAY, async () => {
+			const d = await this.#get(`/${pathOf(kind)}/${id}/translations`, {});
+			return ['cs', 'sk'].flatMap((language) => {
+				const its = list(d?.translations).find((one) => one.iso_639_1 === language)?.data;
+				return text(its?.title) ?? text(its?.name) ?? [];
+			});
+		});
+	}
+
 	film(kind: Kind, id: number): Promise<Film | null> {
 		return this.#keep(`film:${kind}:${id}`, 3 * DAY, async () => {
 			const d = await this.#get(`/${pathOf(kind)}/${id}`, {

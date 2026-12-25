@@ -92,6 +92,35 @@ describe('film data', () => {
 		expect(await get(withFilmData(sources()), '/api/search?q=loki')).toHaveLength(1);
 	});
 
+	it('finds a film by a name its source does not know', async () => {
+		const film = (id: number, title: string, original: string) => ({ id, media_type: 'movie', title, original_title: original, vote_count: 900 });
+		const tmdb = new Tmdb('key', {
+			fetch: (async (input: RequestInfo | URL) => {
+				const { pathname, searchParams } = new URL(String(input));
+				const czech = searchParams.get('language') === 'cs-CZ';
+				const results = [film(1, czech ? 'Podfukáři' : 'Now You See Me', 'Now You See Me'), film(2, czech ? 'Podfukáři 2' : 'Now You See Me 2', 'Now You See Me 2')];
+				if (pathname === '/3/search/multi') return Response.json({ results });
+				if (pathname === '/3/search/movie') return Response.json({ results: czech ? results : [] });
+				const one = results.find(({ id }) => pathname === `/3/movie/${id}`);
+				return one ? Response.json(one) : Response.json({}, { status: 404 });
+			}) as typeof fetch
+		});
+		const asked: string[] = [];
+		const media: Backend = {
+			async handle(request) {
+				const q = new URL(request.url).searchParams.get('q')!;
+				asked.push(q);
+				const hit = (slug: string, title: string) => ({ provider: 'one', kind: 'movie', slug, title, years: null, poster: null });
+				return Response.json(
+					q === 'Podfukáři' ? [hit('p2', 'Podfukáři 2'), hit('p1', 'Podfukáři'), hit('x', 'Podfuk')] : [hit('s', 'Now You Smile')]
+				);
+			}
+		};
+		const hits = await get(withFilmData(media, { tmdb }), '/api/search?q=now%20you%20see%20me');
+		expect(hits.map((h: { slug: string }) => h.slug)).toEqual(['p1', 'p2', 's']);
+		expect(asked).toEqual(['now you see me', 'Podfukáři']);
+	});
+
 	it('gives a title its logo, stills and the episodes of every source', async () => {
 		const title = await get(layer(sources()), '/api/titles/one/series/loki');
 		expect(title.meta).toMatchObject({ logo: `${IMG}original/logo.png`, backdrop: `${IMG}original/plain.jpg` });

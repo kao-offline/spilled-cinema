@@ -110,6 +110,8 @@ const ORDER = ['episodes', 'films', 'series', 'dubbed', 'subtitled'];
 const LEAST = 4;
 /** How long finding a title on the other sources may take once nothing else plays. */
 const OTHERS = 12_000;
+/** How many other names of what someone looks for are tried. */
+const NAMES = 6;
 /** How long a page that already plays waits for episodes only another source has. */
 const EXTRA = 900;
 
@@ -244,6 +246,65 @@ export function withFilmData(media: Backend, options: FilmDataOptions = {}): Bac
 		return (await response.json()) as T;
 	}
 
+	/** What the sources have under any of these names. */
+	const hitsFor = async (request: Request, clientIp: string, names: readonly string[]) =>
+		(await Promise.all(names.map((name) => ask<Item[]>(request, clientIp, `/api/search?q=${encodeURIComponent(name)}`).catch(() => undefined)))).flatMap(
+			(hits) => hits ?? []
+		);
+
+	/** A search by any name: sources know a film by one, "Podfukáři" and not "Now You See Me". */
+	const searched = new Map<string, { until: number; work: Promise<Item[]> }>();
+	async function search(request: Request, clientIp: string): Promise<Response | null> {
+		const url = new URL(request.url);
+		const query = url.searchParams.get('q')?.trim() ?? '';
+		const provider = url.searchParams.get('provider');
+		const direct = media.handle(request, clientIp);
+		direct.catch(() => {});
+		const films = (query.length > 1 && tmdb && (await within(tmdb.search(query), patience))) || [];
+
+		// "Podfukáři" finds "Podfukáři 2" as well, so that one needs no search of its own.
+		const names: string[] = [];
+		// And what is in front of a colon finds every part of "Pán prstenů: Dvě věže".
+		for (const name of films.slice(0, 10).flatMap((film) => film.names.map((name) => name.split(': ')[0]!))) {
+			const plain = plainName(name);
+			if (plain.length < 2 || !/[a-z]/.test(plain)) continue;
+			if (![query, ...names].some((other) => `${plain} `.startsWith(`${plainName(other)} `))) names.push(name);
+		}
+		const lasting = new Request(new URL('/', request.url), { headers: request.headers });
+		const more = names.slice(0, NAMES).map((name) => {
+			const path = `/api/search?q=${encodeURIComponent(name)}${provider ? `&provider=${encodeURIComponent(provider)}` : ''}`;
+			const kept = searched.get(path);
+			if (kept && kept.until > Date.now()) return within(kept.work, patience);
+			const work = ask<Item[]>(lasting, clientIp, path).then((hits) => {
+				if (!hits) searched.delete(path);
+				return hits ?? [];
+			});
+			if (searched.size > 1000) searched.delete(searched.keys().next().value!);
+			searched.set(path, { until: Date.now() + HOUR / 6, work });
+			work.catch(() => searched.delete(path));
+			return within(work, patience);
+		});
+		const [answer, ...others] = await Promise.all([direct, ...more]);
+		const found = others.flatMap((hits) => hits ?? []);
+		if (!answer?.ok && !found.length) return answer;
+		const own = answer?.ok ? ((await answer.json()) as Item[]) : [];
+		const asked = new Set(own.map(refKey));
+		const hits = await dress([...new Map([...own, ...found].map((hit) => [refKey(hit), hit])).values()]);
+
+		/** Its place among the films that go by the name, or -1. */
+		const placeOf = (hit: Item) =>
+			films.findIndex(({ kind, id, names }) =>
+				kind !== hit.kind ? false : hit.tmdbId ? hit.tmdbId === id : namesOf(hit).some((name) => names.some((n) => plainName(n) === plainName(name)))
+			);
+		const right = hits
+			.map((hit) => ({ hit, place: placeOf(hit), exact: namesOf(hit).some((name) => plainName(name) === plainName(query)) }))
+			// What another name brought up has to be the film itself, not something that sounds like it.
+			.filter(({ hit, place }) => place >= 0 || asked.has(refKey(hit)))
+			.sort((a, b) => Number(b.exact) - Number(a.exact) || (a.place < 0 ? films.length : a.place) - (b.place < 0 ? films.length : b.place))
+			.map(({ hit }) => hit);
+		return json(provider ? right : once(right));
+	}
+
 	/** The same title on the other sources. */
 	const links = new Map<string, { until: number; work: Promise<Item[]> }>();
 	function linked(request: Request, clientIp: string, title: Title): Promise<Item[]> {
@@ -254,11 +315,10 @@ export function withFilmData(media: Backend, options: FilmDataOptions = {}): Bac
 		const lasting = new Request(new URL('/', request.url), { headers: request.headers });
 		const work = (async () => {
 			const film = await filmOf(title).catch(() => undefined);
-			const names = [...new Map([film?.title, ...namesOf(title)].filter(Boolean).map((n) => [plainName(n!), n!])).values()];
+			const local = film ? await tmdb!.names(title.kind, film.tmdbId).catch(() => []) : [];
+			const names = [...new Map([film?.title, ...namesOf(title), ...local].filter(Boolean).map((n) => [plainName(n!), n!])).values()];
 			const me: Item = { ...title, altTitle: film?.title ?? title.altTitle, ...(film ? { tmdbId: film.tmdbId } : {}) } as Item;
-			const found = (
-				await Promise.all(names.slice(0, 2).map((name) => ask<Item[]>(lasting, clientIp, `/api/search?q=${encodeURIComponent(name)}`)))
-			).flatMap((hits) => hits ?? []);
+			const found = await hitsFor(lasting, clientIp, names.slice(0, 4));
 			const others = [...new Map(found.map((hit) => [refKey(hit), hit])).values()].filter(
 				(hit) => hit.provider !== title.provider && hit.kind === title.kind
 			);
@@ -535,7 +595,9 @@ export function withFilmData(media: Backend, options: FilmDataOptions = {}): Bac
 	async function match(request: Request, clientIp: string, kind: Kind, id: number): Promise<Response> {
 		const film = await tmdb!.film(kind, id);
 		if (!film) return json({ error: "TMDB doesn't know this title." }, 404);
-		const hits = (await ask<Item[]>(request, clientIp, `/api/search?q=${encodeURIComponent(film.title)}`)) ?? [];
+		const names = [film.title, ...(await tmdb!.names(kind, id).catch(() => []))];
+		const found = await hitsFor(request, clientIp, [...new Map(names.map((name) => [plainName(name), name])).values()]);
+		const hits = [...new Map(found.map((hit) => [refKey(hit), hit])).values()];
 		const known = await Promise.all(
 			hits.filter((hit) => hit.kind === kind).slice(0, 20).map(async (hit) => ({ hit, its: await filmOf(hit).catch(() => undefined) }))
 		);
@@ -566,12 +628,7 @@ export function withFilmData(media: Backend, options: FilmDataOptions = {}): Bac
 			const page = (await answer.json()) as { items: Item[] };
 			return json({ ...page, items: await dress(page.items) });
 		}
-		if (reading && pathname === '/api/search') {
-			const answer = await media.handle(request, clientIp);
-			if (!answer?.ok) return answer;
-			const hits = await dress((await answer.json()) as Item[]);
-			return json(url.searchParams.has('provider') ? hits : once(hits));
-		}
+		if (reading && pathname === '/api/search') return search(request, clientIp);
 		const title = TITLE.exec(pathname);
 		if (reading && title) {
 			const ref: Ref = { provider: decodeURIComponent(title[1]!), kind: title[2] as Kind, slug: decodeURIComponent(title[3]!) };
