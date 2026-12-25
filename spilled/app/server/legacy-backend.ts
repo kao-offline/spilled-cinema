@@ -112,6 +112,13 @@ function legacyMediaType(value: string): 'movie' | 'serial' {
 	return value === 'movie' ? 'movie' : 'serial';
 }
 
+/**
+ * Sites that only offer a player of their own and keep the stream to themselves. Everything
+ * plays in our player, so they are no sources here.
+ */
+const PAGE_ONLY =
+	/^(?:.+\.)?(?:videasy\.(?:org|to|net)|vidlink\.pro|vidnest\.fun|vidsrc\.sh|vaplayer\.ru|primewire\.pw|primesrc\.me|bysekoze\.com)$/;
+
 function legacyPlayer(value: unknown): LegacyPlayer | undefined {
 	const item = object(value);
 	const alias = text(item.alias);
@@ -149,7 +156,7 @@ function legacyShow(value: unknown): LegacyShow {
 			episodeTitle: text(episode.episodeTitle) || null,
 			players: array(episode.players)
 				.map(legacyPlayer)
-				.filter((player): player is LegacyPlayer => player !== undefined),
+				.filter((player): player is LegacyPlayer => player !== undefined && !PAGE_ONLY.test(hostOf(player))),
 			selectedPlayerAlias: text(episode.selectedPlayerAlias),
 			durationSeconds:
 				typeof episode.durationSeconds === 'number' ? episode.durationSeconds : undefined
@@ -299,25 +306,6 @@ function hostOf(player: LegacyPlayer): string {
 	}
 }
 
-/**
- * Sources that only offer a player of their own, to be shown as it is. Their addresses come
- * from a scraped page, so nothing but these hosts is ever put in a frame. `clean` ones play
- * in a sandbox, without pop-ups; the others refuse one and are never picked by themselves.
- */
-const PAGES: { host: RegExp; page: 'clean' | 'ads'; resume?: string }[] = [
-	{ host: /^player\.videasy\.(?:org|to|net)$/, page: 'clean', resume: 'progress' },
-	{ host: /^vidlink\.pro$/, page: 'ads', resume: 'startAt' },
-	{ host: /^vidnest\.fun$/, page: 'ads', resume: 'startAt' },
-	{ host: /^vidsrc\.sh$/, page: 'ads' },
-	{ host: /^vaplayer\.ru$/, page: 'ads' },
-	{ host: /^(?:primewire\.pw|primesrc\.me)$/, page: 'ads' }
-];
-function pageOf(player: LegacyPlayer) {
-	if (!player.embedUrl.startsWith('https://')) return undefined;
-	const host = hostOf(player);
-	return PAGES.find((page) => page.host.test(host));
-}
-
 /** "Filemoon" says more than the address it happens to use this month. */
 function hostLabelOf(player: LegacyPlayer): string {
 	const name = player.provider.trim();
@@ -354,8 +342,7 @@ function mapPlayers(players: LegacyPlayer[]) {
 			host,
 			hostLabel: hostLabelOf(player),
 			language: language(player.language),
-			subtitles: subtitlesOf(player),
-			page: pageOf(player)?.page
+			subtitles: subtitlesOf(player)
 		};
 	});
 }
@@ -699,7 +686,7 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 					return [item.id, item] as const;
 				})).values()];
 				// A source that gives no stream is no reason to stop: the next one may.
-				for (const selected of candidates.filter((player) => !pageOf(player)).slice(0, TRIES)) {
+				for (const selected of candidates.slice(0, TRIES)) {
 					const resolved = await requestLegacy('/api/player/playback-resolve', 'POST', request, {
 						episodeId: episode.id,
 						showTitle: show.title,
@@ -745,22 +732,6 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 						language: language(selected.language),
 						languages,
 						subtitles: subtitlesOf(selected)
-					});
-				}
-				const own = candidates.find((player) => requestedSource ? pageOf(player) : pageOf(player)?.page === 'clean');
-				if (own) {
-					const { page, resume } = pageOf(own)!;
-					return Response.json({
-						id: own.alias,
-						stream: own.embedUrl,
-						kind: 'page',
-						page,
-						resume,
-						host: hostOf(own),
-						hostLabel: hostLabelOf(own),
-						language: language(own.language),
-						languages,
-						subtitles: []
 					});
 				}
 				return failure;

@@ -12,12 +12,11 @@
 	import Options from '../ui/Options.svelte';
 	import PageState from '../ui/PageState.svelte';
 	import Sheet from '../ui/Sheet.svelte';
-	import type { SourcePlayer } from '../api/types.ts';
+	import type { Language } from '../api/types.ts';
 	import { audioOption } from '../languages.ts';
 	import Cues from './Cues.svelte';
 	import CueSettings from './CueSettings.svelte';
 	import { FITS } from './fit.ts';
-	import Page from './Page.svelte';
 	import type { PlayerControls } from './Player.svelte';
 	import Timeline from './Timeline.svelte';
 	import UpNext from './UpNext.svelte';
@@ -57,9 +56,7 @@
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const busy = $derived(now.phase === 'finding' || now.phase === 'loading' || now.buffering || now.switching);
 	const broken = $derived(now.phase === 'stuck' || now.phase === 'unavailable');
-	/** The source shows its own player, with its own buttons. */
-	const page = $derived(now.phase === 'ready' && now.current?.kind === 'page' ? now.current : undefined);
-	const shown = $derived(page !== undefined || awake || now.paused || now.phase !== 'ready' || sheet !== undefined);
+	const shown = $derived(awake || now.paused || now.phase !== 'ready' || sheet !== undefined);
 
 	function wake() {
 		awake = true;
@@ -152,7 +149,6 @@
 	let stayed = $state<string>();
 	const announced = $derived(
 		now.phase === 'ready' &&
-			!page &&
 			now.hasNext &&
 			next !== undefined &&
 			stayed !== next.label &&
@@ -166,10 +162,9 @@
 	// ----------------------------------------------------------------------- choices
 
 	/** A source in few words: its flag, and what is special about it. */
-	function about({ id, language, page }: SourcePlayer) {
+	function about(language: Language, failed: boolean) {
 		const { flag, note } = audioOption(language);
-		const failed = now.failed.includes(id);
-		return { flag, note: failed ? "Didn't work here" : [note, page === 'ads' && 'Has ads'].filter(Boolean).join(' · ') || undefined };
+		return { flag, note: failed ? "Didn't work here" : note };
 	}
 	const SPEEDS = ['0.5', '0.75', '1', '1.25', '1.5', '2'].map((id) => ({ id, label: `${id}×` }));
 	const audio = $derived(
@@ -196,10 +191,6 @@
 			onclick: toggleFullscreen
 		}
 	]);
-	const pageOptions = $derived.by((): Action[] => [
-		{ icon: 'layers', label: 'Source', expanded: sheet === 'source', onclick: () => (sheet = 'source') },
-		...(now.hasNext ? [{ icon: 'skip-forward' as const, label: 'Next', onclick: () => engine.next() }] : [])
-	]);
 </script>
 
 <!-- The buttons do everything too. This is the picture itself. -->
@@ -212,18 +203,6 @@
 	onpointermove={(e) => e.pointerType === 'mouse' && wake()}
 	onfocusin={wake}
 >
-	{#if page}
-		<Page play={page} at={now.startAt} {title} onprogress={(time, duration) => engine.pageAt(time, duration)}>
-			{#snippet bar()}
-				<IconButton icon="arrow-left" label="Back" onclick={back} />
-				<div class="page-name">
-					<h1 class="type-card">{title}</h1>
-					<p class="type-meta text-muted" role={now.message ? 'alert' : undefined}>{now.message || (now.switching ? 'Finding a source that works…' : line)}</p>
-				</div>
-				<Actions size="bar" label="Player" actions={pageOptions} />
-			{/snippet}
-		</Page>
-	{:else}
 	<div class="picture" onclick={tapped} ondblclick={(e) => (e as MouseEvent).detail === 2 && matchMedia('(hover: hover)').matches && toggleFullscreen()}></div>
 	<span class="shade part"></span>
 
@@ -284,8 +263,6 @@
 		</div>
 	{/if}
 
-	{/if}
-
 	{#if announced && next && !sheet}
 		<UpNext {...next} image={next.image} {seconds} onplay={() => engine.next()} oncancel={() => (stayed = next.label)} />
 	{/if}
@@ -339,7 +316,7 @@
 						...now.players.map((p) => ({
 							id: p.id,
 							label: p.hostLabel,
-							...about(p)
+							...about(p.language, now.failed.includes(p.id))
 						}))
 					]}
 					selected={now.auto ? '' : now.current?.id}
@@ -391,15 +368,6 @@
 	/* Beside something that is open, only the way back stays. */
 	.covered :is(.transport, .name, .timeline, .options) {
 		visibility: hidden;
-	}
-	.page-name {
-		flex: 1;
-		min-width: 0;
-	}
-	.page-name > * {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 	.picture,
 	.shade {

@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { onMount, untrack } from 'svelte';
 	import { canPlay, count, day, runtime, titleHref, watched, watchHref, itemHref } from '#lib/api/format.ts';
-	import { reads, type Episode, type LibraryItem, type SourcePlayer } from '#lib/api/index.ts';
+	import { reads, type Episode, type LibraryItem } from '#lib/api/index.ts';
 	import { favor, keep } from '#lib/app.svelte.ts';
 	import { download } from '#lib/downloads.svelte.ts';
 	import { Here } from '#lib/here.svelte.ts';
@@ -102,10 +102,6 @@
 	let audio = $state('');
 	let subtitles = $state('');
 	let source = $state('');
-	const withAds = ({ language, page }: SourcePlayer) => {
-		const option = audioOption(language);
-		return page === 'ads' ? { ...option, note: [option.note, 'Has ads'].filter(Boolean).join(' · ') } : option;
-	};
 	onMount(() => {
 		audio = getPref('spilled-lang') ?? '';
 		subtitles = getPref('spilled-subs') === 'off' ? 'off' : (getPref('spilled-subs-lang') ?? '');
@@ -290,7 +286,7 @@
 					label="Source"
 					options={[
 						{ id: '', label: 'Auto' },
-						...(players ?? []).map((p) => ({ ...withAds(p), id: p.id, label: p.hostLabel }))
+						...(players ?? []).map((p) => ({ ...audioOption(p.language), id: p.id, label: p.hostLabel }))
 					]}
 					selected={source}
 					onselect={(chosen) => (source = chosen)}

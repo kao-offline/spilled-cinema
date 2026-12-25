@@ -415,9 +415,7 @@ export function withFilmData(media: Backend, options: FilmDataOptions = {}): Bac
 		const [first] = placesOf([own], code).places;
 		if (first) {
 			const answer = await at(first);
-			// A player page of the source is a last resort: another source may have a real stream.
-			const page = answer?.ok && ((await answer.clone().json()) as { kind?: string }).kind === 'page';
-			if ((answer?.ok && !page) || url.searchParams.has('source')) return answer;
+			if (answer?.ok || url.searchParams.has('source')) return answer;
 			failure = answer;
 		}
 		// Only now the others: they take longer to find than a stream does.
@@ -429,10 +427,8 @@ export function withFilmData(media: Backend, options: FilmDataOptions = {}): Bac
 				failure ??= answer;
 				continue;
 			}
-			const stream = (await answer.json()) as Player & { kind?: string };
-			const named = json({ ...stream, id: outside(place.ref, stream.id) });
-			if (stream.kind !== 'page') return named;
-			if (!failure?.ok) failure = named;
+			const stream = (await answer.json()) as Player;
+			return json({ ...stream, id: outside(place.ref, stream.id) });
 		}
 		return failure ?? json({ error: 'This episode is not available.' }, 404);
 	}

@@ -385,34 +385,3 @@ describe('subtitles', () => {
 		expect(p.engine.state.subtitle).toBeNull();
 	});
 });
-
-describe("a source's own player page", () => {
-	const page = (p: ReturnType<typeof setup>) =>
-		p.item({
-			resume: 600,
-			play: async ({ source: id }) =>
-				id ? play('beta', 'cs-dub') : { ...play('alpha', 'en-sub'), kind: 'page', stream: 'https://player.example/1' }
-		});
-	it('opens no stream, starts at the saved place and saves what the page says', async () => {
-		const p = setup();
-		p.engine.load(page(p));
-		await vi.waitFor(() => expect(p.engine.state.phase).toBe('ready'));
-		expect(p.streams).toHaveLength(0);
-		expect(p.engine.state).toMatchObject({ startAt: 600, paused: false });
-		p.engine.pageAt(0, 7000);
-		expect(p.engine.state.time).toBe(600);
-		p.engine.pageAt(610, 7000);
-		expect(p.saved).toEqual([[610, 7000, false]]);
-	});
-	it('hands its place to the stream that is chosen next', async () => {
-		const p = setup();
-		p.engine.load(page(p));
-		await vi.waitFor(() => expect(p.engine.state.phase).toBe('ready'));
-		p.engine.pageAt(900, 7000);
-		p.engine.choosePlayer('beta-cs-dub');
-		await p.opened(1);
-		expect(p.streams[0]).toMatchObject({ at: 900, kind: 'hls' });
-		p.show(900);
-		expect(p.fake.paused).toBe(false);
-	});
-});

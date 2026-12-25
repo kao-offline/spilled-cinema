@@ -395,45 +395,47 @@ describe('names that saved titles go by', () => {
 	});
 });
 
-describe('sources that are a player page', () => {
+describe('sources that only have a player of their own', () => {
 	const player = (alias: string, embedUrl: string, language: string) => ({ alias, provider: alias, label: alias, language, embedUrl });
-	const show = {
+	const showOf = (players: ReturnType<typeof player>[]) => ({
 		slug: 'john-wick-2', title: 'John Wick 2', mediaType: 'movie',
 		episodes: [{
 			id: 'm', seasonNumber: 1, episodeNumber: 1, episodeCode: 'movie', episodeTitle: null, selectedPlayerAlias: 'voe',
-			players: [
-				player('voe', 'https://voe.sx/e/1', 'CZ dabing'),
-				player('vidlink', 'https://vidlink.pro/movie/324552', 'EN dab/tit'),
-				player('videasy', 'https://player.videasy.org/movie/324552', 'EN dab/tit'),
-				player('evil', 'https://vidlink.pro.evil.example/movie/1', 'EN dab/tit')
-			]
+			players
 		}]
-	};
-	const get = async (path: string, works = true) => {
+	});
+	const all = [
+		player('voe', 'https://voe.sx/e/1', 'CZ dabing'),
+		player('vidlink', 'https://vidlink.pro/movie/324552', 'EN dab/tit'),
+		player('videasy', 'https://player.videasy.org/movie/324552', 'EN dab/tit'),
+		player('primewire', 'https://www.primewire.pw/movie/324552', 'EN dab/tit'),
+		player('byse', 'https://bysekoze.com/e/1', 'SK dabing')
+	];
+	const get = async (path: string, players = all) => {
 		const backend = legacyBackend('http://legacy.local', (async (input: RequestInfo | URL, init?: RequestInit) => {
-			if (new URL(String(input)).pathname === '/api/provider-import') return Response.json({ show });
+			const { pathname } = new URL(String(input));
+			if (pathname === '/api/provider-import') return Response.json({ show: showOf(players) });
+			if (pathname === '/api/provider-modules') return Response.json({ modules: [] });
 			const { activePlayerAlias } = JSON.parse(String(init?.body));
-			if (activePlayerAlias !== 'voe' || !works) return Response.json({ error: 'Gone.' }, { status: 422 });
+			if (activePlayerAlias !== 'voe') return Response.json({ error: 'Gone.' }, { status: 422 });
 			return Response.json({ playbackUrl: '/media/voe', streamType: 'hls' });
 		}) as typeof fetch);
-		const response = (await backend.handle(new Request(`http://web.local/api/titles/bombuj/movie/john-wick-2/movie/${path}`), ''))!;
+		const response = (await backend.handle(new Request(`http://web.local/api/titles/bombuj/movie/john-wick-2${path && `/movie/${path}`}`), ''))!;
 		return { status: response.status, ...(await response.json()) };
 	};
 
-	it('are listed, and say when they have ads', async () => {
+	it('are left out of the sources and the languages', async () => {
 		const { players } = await get('players');
-		expect(players.map((p: { id: string; page?: string }) => [p.id, p.page])).toEqual([
-			['voe', undefined], ['vidlink', 'ads'], ['videasy', 'clean'], ['evil', undefined]
-		]);
+		expect(players.map((p: { id: string }) => p.id)).toEqual(['voe']);
+		const { languages } = await get('play');
+		expect(languages).toHaveLength(1);
 	});
-	it('come after real streams, and only a clean one is picked by itself', async () => {
+	it('are never played', async () => {
 		expect(await get('play')).toMatchObject({ id: 'voe', kind: 'hls' });
-		expect(await get('play?lang=en')).toMatchObject({ id: 'videasy', kind: 'page', resume: 'progress' });
-		expect(await get('play', false)).toMatchObject({ id: 'videasy' });
-		expect(await get('play?lang=en&skip=player.videasy.org')).toMatchObject({ status: 422 });
+		expect(await get('play?source=vidlink')).toMatchObject({ status: 422 });
+		expect(await get('play?lang=en')).toMatchObject({ status: 422 });
 	});
-	it('open when they are chosen, but never from another host', async () => {
-		expect(await get('play?source=vidlink')).toMatchObject({ kind: 'page', page: 'ads', stream: 'https://vidlink.pro/movie/324552' });
-		expect(await get('play?source=evil')).toMatchObject({ status: 422 });
+	it('do not make a title playable', async () => {
+		expect((await get('', [player('vidlink', 'https://vidlink.pro/movie/324552', 'EN dab/tit')])).playable).toBe(false);
 	});
 });

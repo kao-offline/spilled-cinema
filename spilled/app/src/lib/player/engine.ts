@@ -72,8 +72,6 @@ export type PlayerState = {
 	/** The source is picked for the viewer rather than by them. */
 	auto: boolean;
 	current: Play | null;
-	/** Where a source's own player page starts. */
-	startAt: number;
 	players: SourcePlayer[];
 	/** Sources that did not work here. */
 	failed: string[];
@@ -108,7 +106,6 @@ const INITIAL: PlayerState = {
 	tapForSound: false,
 	auto: true,
 	current: null,
-	startAt: 0,
 	players: [],
 	failed: [],
 	languages: [],
@@ -167,8 +164,6 @@ export class PlayerEngine {
 	#findAbort = new AbortController();
 
 	#stream: Stream | undefined;
-	/** The source shows its own player. The element is idle, and `pageAt` tells where it is. */
-	#page = false;
 	/** Counts streams, so a late event of an old one is ignored. */
 	#streamId = 0;
 	#started = false;
@@ -303,7 +298,6 @@ export class PlayerEngine {
 		this.#stream?.close();
 		this.#stream = undefined;
 		this.#started = false;
-		this.#page = false;
 	}
 
 	// ------------------------------------------------------------- finding
@@ -365,8 +359,8 @@ export class PlayerEngine {
 	}
 
 	async #start(play: Play): Promise<void> {
-		if (this.#stream && this.#started) this.#at = this.#time();
-		const paused = this.#stream !== undefined && !this.#page && this.video.paused;
+		if (this.#stream && this.#started) this.#at = this.video.currentTime;
+		const paused = this.#stream !== undefined && this.video.paused;
 		this.#closeStream();
 		const id = this.#streamId;
 		this.#wantsPlay = !paused;
@@ -387,24 +381,13 @@ export class PlayerEngine {
 			audioTrack: -1,
 			players: this.#withCurrent(this.#state.players, play)
 		});
-		if (play.kind === 'page') {
-			// It plays by itself, and says how far it is if it says anything.
-			this.#stream = { chooseAudio: () => {}, close: () => {} };
-			this.#started = this.#page = true;
-			this.#resuming = false;
-			this.#track?.remove();
-			this.#track = undefined;
-			this.#set({ phase: 'ready', paused: false, startAt: this.#at, time: this.#at, subtitle: null, cues: [], skip: undefined });
-			return;
-		}
-		const { kind } = play;
 		this.#refreshSubtitles();
 		this.#watch(START_TIMEOUT);
 
 		try {
 			const stream = await this.#open(
 				this.video,
-				{ url: play.stream, kind, at: this.#at },
+				{ url: play.stream, kind: play.kind, at: this.#at },
 				{
 					failed: () => id === this.#streamId && this.#broken(),
 					audioTracks: (audioTracks, audioTrack) =>
@@ -506,7 +489,7 @@ export class PlayerEngine {
 
 	/** Tries again from the same place. */
 	retry(): void {
-		if (this.#started) this.#at = this.#time() || this.#at;
+		if (this.#started) this.#at = this.video.currentTime || this.#at;
 		this.#closeStream();
 		if (this.#state.auto) this.#skipHosts = [];
 		void this.#find();
@@ -518,7 +501,7 @@ export class PlayerEngine {
 		const { players, current, subtitle } = this.#state;
 		const subtitles = subtitleChoices(players, current ?? undefined, this.#written);
 		this.#set({ subtitles });
-		if (!current || this.#subtitleChosen || current.kind === 'page') return;
+		if (!current || this.#subtitleChosen) return;
 		const lang = this.#memory.get('subsLang');
 		// Already right, or as right as it was before the full list came.
 		if (subtitle && (!lang || subtitles.find((s) => s.id === subtitle)?.lang === lang)) return;
@@ -572,14 +555,13 @@ export class PlayerEngine {
 	// ------------------------------------------------------------- controls
 
 	toggle(): void {
-		if (this.#page) return;
 		if (this.video.paused) this.play();
 		else this.pause();
 	}
 
 	play(): void {
 		this.#wantsPlay = true;
-		if (this.#stream && !this.#page) void this.#play();
+		if (this.#stream) void this.#play();
 	}
 
 	pause(): void {
@@ -606,7 +588,6 @@ export class PlayerEngine {
 	}
 
 	seek(time: number): void {
-		if (this.#page) return;
 		const end = this.#state.duration || Infinity;
 		const to = Math.min(Math.max(0, time), end);
 		this.video.currentTime = to;
@@ -631,15 +612,6 @@ export class PlayerEngine {
 	setRate(rate: number): void {
 		this.video.playbackRate = rate;
 		this.#set({ rate });
-	}
-
-	/** A source's own player page tells where it is. */
-	pageAt(time: number, duration: number): void {
-		if (!this.#page || !(time >= 0) || !(duration > 0) || time > duration + 5) return;
-		// It says 0 until it has begun, which must not lose the place.
-		if (!time && this.#state.time) return;
-		this.#set({ time, duration });
-		if (Math.abs(time - this.#savedAt) >= SAVE_EVERY) this.#save(false);
 	}
 
 	/** Takes the offer of the skip button. */
@@ -740,13 +712,8 @@ export class PlayerEngine {
 
 	#updateSkip(): void {
 		const { segments, time, hasNext, skip } = this.#state;
-		if (this.#page) return;
 		const next = skipOffer(segments, time, hasNext);
 		if (next?.label !== skip?.label || next?.to !== skip?.to) this.#set({ skip: next });
-	}
-
-	#time(): number {
-		return this.#page ? this.#state.time : this.video.currentTime;
 	}
 
 	#saveNow(): void {
@@ -754,8 +721,8 @@ export class PlayerEngine {
 	}
 
 	#save(settled: boolean): void {
-		const duration = this.#page ? this.#state.duration : length(this.video);
-		const time = this.#time();
+		const duration = length(this.video);
+		const time = this.video.currentTime;
 		if (time < 1 || !duration) return;
 		this.#savedAt = time;
 		this.#on.progress(Math.floor(time), Math.floor(duration), settled);
