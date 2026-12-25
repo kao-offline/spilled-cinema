@@ -99,3 +99,24 @@ test('what a guest saved moves into the account', async ({ page, world }) => {
 	await open(page, '/favorites');
 	await expect(page.getByRole('link', { name: /Winter Orchard/ })).toBeVisible();
 });
+
+test('the wall behind signing in turns into the library of who signed in here before', async ({ page, world }) => {
+	await world.signIn();
+	await open(page, '/');
+	const kept = () => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('spilled-walls') ?? '{}')));
+	await expect.poll(kept).toEqual(['owner']);
+	await world.signOut();
+	await open(page, '/login');
+	const wall = () => page.locator('.wall .tile > :not([inert]) img').evaluateAll((all) => [...new Set(all.map((img) => (img as HTMLImageElement).src))].sort());
+	const popular = await wall();
+	// A server that answered would tell anyone who has an account, and what they watch.
+	const asked = async () => (await world.seen('/')).length;
+	const before = await asked();
+	await page.getByLabel('Username').fill('owne');
+	expect(await wall()).toEqual(popular);
+	await page.getByLabel('Username').fill('owner');
+	await expect.poll(wall).not.toEqual(popular);
+	await page.getByLabel('Username').fill('somebody');
+	await expect.poll(wall).toEqual(popular);
+	expect(await asked()).toBe(before);
+});

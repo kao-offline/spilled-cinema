@@ -11,6 +11,7 @@ export type PrefKey =
 	| 'spilled-autoplay'
 	| 'spilled-look'
 	| 'spilled-motion'
+	| 'spilled-walls'
 	| 'spilled-searches';
 
 export function getPref(key: PrefKey): string | null {

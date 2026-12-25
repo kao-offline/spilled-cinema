@@ -17,7 +17,7 @@
 </script>
 
 <Page title="Set up this server" tab="Set up" note="The first account owns the server." kind="side">
-	{#snippet behind()}<Wall pictures={data.wall.data ?? []} />{/snippet}
+	{#snippet behind()}<Wall titles={data.wall.data ?? []} />{/snippet}
 	<Form submit="Create account" onsubmit={submit}>
 		<Field label="Your name" icon="user" name="name" autocomplete="name" />
 		<Field

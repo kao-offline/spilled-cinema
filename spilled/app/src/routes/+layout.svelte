@@ -21,6 +21,7 @@
 	import { DOCK, dockPlace, hasLogo, sourceTabs } from '#lib/ui/navigation.ts';
 	import Notice from '#lib/ui/Notice.svelte';
 	import TopBar from '#lib/ui/TopBar.svelte';
+	import { rememberWall } from '#lib/wall.ts';
 	import { finder } from '#lib/watchable.ts';
 
 	let { data, children } = $props();
@@ -68,6 +69,12 @@
 	const find = $derived(allowed ? finder(data.providers?.data, here.list) : undefined);
 	$effect(() => {
 		if (find) data.vault.watchable(find);
+	});
+
+	// The page for signing in shows these again on this device.
+	$effect(() => {
+		const login = session?.account?.login;
+		if (login && !outside && data.vault.settled) rememberWall(login, data.vault.list);
 	});
 
 	// ------------------------------------------------------------------- settings

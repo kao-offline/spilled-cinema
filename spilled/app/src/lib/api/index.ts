@@ -28,6 +28,7 @@ import type {
 	Status,
 	Title,
 	TmdbMatch,
+	WallTitle,
 	VaultFile
 } from './types.ts';
 import type { Watchable } from '../watchable.ts';
@@ -75,7 +76,7 @@ class Reads {
 	/** Everything that can be played here, or `null` when the server doesn't tell. */
 	watchable = () => this.#get<Watchable[] | null>('/watchable', { maxAge: MINUTE, persist: true });
 	/** Pictures for behind the form where people sign in. */
-	wall = () => this.#get<string[]>('/wall', { maxAge: HOUR });
+	wall = () => this.#get<WallTitle[]>('/wall', { maxAge: HOUR });
 	search = (q: string, provider?: string) =>
 		this.#get<SearchHit[]>(
 			`/api/search?q=${enc(q)}${provider ? `&provider=${enc(provider)}` : ''}`,

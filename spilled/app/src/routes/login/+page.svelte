@@ -7,11 +7,15 @@
 	import Field from '#lib/ui/Field.svelte';
 	import Form from '#lib/ui/Form.svelte';
 	import Page from '#lib/ui/Page.svelte';
+	import { rememberedWall } from '#lib/wall.ts';
 	import Wall from '#lib/ui/Wall.svelte';
 
 	let { data } = $props();
 	let passkeys = $state(false);
 	let form = $state<Form>();
+	let username = $state('');
+	/** The pictures of whoever signed in here before, as soon as their name is there. */
+	const own = $derived(rememberedWall(username));
 	const passkey = new PasskeySignIn();
 
 	onMount(() => {
@@ -33,13 +37,14 @@
 </script>
 
 <Page title="Welcome back" tab="Sign in" note="Sign in to sync your library and progress." kind="side">
-	{#snippet behind()}<Wall pictures={data.wall.data ?? []} />{/snippet}
+	{#snippet behind()}<Wall titles={own ?? data.wall.data ?? []} />{/snippet}
 	<Form bind:this={form} submit="Sign in" onsubmit={submit} {explain}>
 		<Field
 			label="Username"
 			icon="user"
 			hint="For a private server: username.servername"
 			name="username"
+			bind:value={username}
 			type="text"
 			autocomplete="username webauthn"
 			autocapitalize="none"

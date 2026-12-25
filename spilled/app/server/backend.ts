@@ -1,19 +1,26 @@
+/** A title on the wall: its wide picture and its poster, with its name on them. */
+export type WallTitle = { banner?: string | null | undefined; poster?: string | null | undefined };
+
 /** Answers API requests, or says they are not for it with `null`. */
 export type Backend = {
 	handle(request: Request, clientIp: string): Promise<Response | null>;
-	/** Wide pictures of popular titles, for people who haven't signed in. */
-	wall?(): Promise<string[]>;
+	/** Pictures of popular titles, for people who haven't signed in. */
+	wall?(): Promise<WallTitle[]>;
 	close?(): Promise<void>;
 };
 
 /** The pictures of an answer of `/api/discover`: each once, and enough for a wall. */
-export async function wallOf(answer: Response | null | undefined): Promise<string[]> {
+export async function wallOf(answer: Response | null | undefined): Promise<WallTitle[]> {
 	if (!answer?.ok) return [];
-	const { rails = [] } = (await answer.json()) as { rails?: { items: { backdrop?: string | null }[] }[] };
+	const { rails = [] } = (await answer.json()) as { rails?: { items: (WallTitle & { backdrop?: string | null })[] }[] };
 	// Taking turns between the rows, so one kind doesn't fill the wall.
 	const longest = Math.max(0, ...rails.map((rail) => rail.items.length));
-	const pictures = Array.from({ length: longest }, (_, n) => rails.map((rail) => rail.items[n]?.backdrop)).flat();
-	return [...new Set(pictures.filter((url) => typeof url === 'string'))].slice(0, 18);
+	const pictures = Array.from({ length: longest }, (_, n) => rails.map((rail) => rail.items[n])).flat();
+	const titles = pictures.flatMap((item) => {
+		const banner = item?.banner ?? item?.backdrop;
+		return banner || item?.poster ? [{ banner, poster: item?.poster }] : [];
+	});
+	return [...new Map(titles.map((title) => [title.banner ?? title.poster, title])).values()].slice(0, 42);
 }
 
 const KEY = Symbol.for('spilled.backend');

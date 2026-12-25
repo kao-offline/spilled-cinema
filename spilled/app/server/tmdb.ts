@@ -257,11 +257,14 @@ export class Tmdb {
 		});
 	}
 
-	/** Wide pictures of what is popular. */
-	popular(): Promise<string[]> {
-		return this.#keep('popular', DAY, async () =>
-			list((await this.#get('/trending/all/week', {}))?.results).flatMap((item) => image(item.backdrop_path, 'w780') ?? [])
-		);
+	/** Banners and posters of what is popular, all with the name on them. */
+	popular(): Promise<{ banner?: string | undefined; poster?: string | undefined }[]> {
+		return this.#keep('popular-named', DAY, async () => {
+			const pages = await Promise.all(['1', '2'].map((page) => this.#get('/trending/all/week', { page })));
+			const known = pages.flatMap((page) => list(page?.results)).filter((item) => item.media_type === 'movie' || item.media_type === 'tv');
+			const films = await Promise.all(known.map((item) => this.film(item.media_type === 'tv' ? 'series' : 'movie', item.id).catch(() => null)));
+			return films.flatMap((film) => (film && (film.banner || film.poster) ? { banner: film.banner, poster: film.poster } : []));
+		});
 	}
 
 	/** Writes what is known, for the next start. */

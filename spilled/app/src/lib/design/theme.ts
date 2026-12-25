@@ -265,10 +265,13 @@ export const LENGTHS = {
 	'notice-art': [40, 44, 72],
 
 	/* Pictures behind signing in: a wall of them, leaning over. */
-	'wall-width': ['150vw', '80vw', '76vw'],
-	/** Its middle column starts this far from where the screen does. */
-	'wall-left': ['-16%', '-14%', '-14%'],
-	'wall-height': [330, '100vh', '100vh'],
+	'wall-width': ['175vw', '92vw', '92vw'],
+	/** Where its middle is. */
+	'wall-middle': ['50%', '30%', '30%'],
+	/** On a phone the form goes down as far as it fits, and leaves the rest to the pictures. */
+	'wall-top': ['clamp(236px, 100svh - 428px, 470px)', 189, 230],
+	'wall-height': ['calc(var(--wall-top) + 122px)', '100vh', '100vh'],
+	'wall-row': [124, '21vh', '21vh'],
 	'wall-gap': [12, 22, 28],
 
 	/* Home and the pages of titles */
@@ -348,9 +351,9 @@ export const OTHER = {
 	/** Whether a poster in a row has its name below it. */
 	'poster-caption': ['none', 'grid', 'grid'],
 	/** How far the wall behind signing in leans, and how it fades into the page. */
-	'wall-lean': ['-16deg', '-24deg', '-24deg'],
+	'wall-lean': ['-12deg', '-16deg', '-16deg'],
 	'wall-fade': [
-		'linear-gradient(to bottom, rgb(13 16 22 / 0.7), transparent 34%, var(--page) 94%)',
+		'linear-gradient(to bottom, rgb(13 16 22 / 0.6), transparent 30%, transparent 44%, var(--page) 95%)',
 		'linear-gradient(to bottom, rgb(13 16 22 / 0.7), transparent 22%), linear-gradient(to right, transparent 36%, var(--page) 62%)',
 		'linear-gradient(to bottom, rgb(13 16 22 / 0.7), transparent 22%), linear-gradient(to right, transparent 36%, var(--page) 60%)'
 	],
@@ -542,8 +545,8 @@ export const TIMES = {
 	wait: '1600ms',
 	/** One turn of a spinner. */
 	turn: '900ms',
-	/** The wall behind signing in, from one end to the other. */
-	drift: '90s',
+	/** The wall behind signing in: a row once around. */
+	drift: '110s',
 	ease: 'cubic-bezier(0.2, 0.8, 0.2, 1)'
 } as const;
 

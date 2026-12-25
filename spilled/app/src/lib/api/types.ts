@@ -115,6 +115,9 @@ export type CardArt = {
 	logo?: string | null;
 };
 
+/** A title on the wall behind signing in: pictures with its name on them. */
+export type WallTitle = { banner?: string | null; poster?: string | null };
+
 export type SearchHit = CardArt & {
 	provider: string;
 	kind: Kind;

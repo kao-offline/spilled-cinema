@@ -115,6 +115,9 @@
 		padding-top: calc(var(--side-top) + env(safe-area-inset-top));
 		padding-inline: var(--side-margin);
 	}
+	.side {
+		padding-top: calc(var(--wall-top) + env(safe-area-inset-top));
+	}
 	.pad {
 		grid-template-columns: var(--pad-size);
 		justify-content: center;
@@ -149,6 +152,9 @@
 		padding-bottom: var(--space-xl);
 	}
 	@media (max-width: 719px) {
+		.side .noted {
+			padding-bottom: 0;
+		}
 		.side,
 		.form {
 			grid-template-columns: minmax(0, 1fr);

@@ -613,7 +613,7 @@ export function withFilmData(media: Backend, options: FilmDataOptions = {}): Bac
 		},
 		async wall() {
 			const pictures = await tmdb?.popular().catch(() => []);
-			return pictures?.length ? pictures.slice(0, 18) : ((await media.wall?.()) ?? []);
+			return pictures?.length ? pictures : ((await media.wall?.()) ?? []);
 		},
 		async close() {
 			await writing;
