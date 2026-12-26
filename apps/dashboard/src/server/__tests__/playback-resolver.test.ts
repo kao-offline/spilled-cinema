@@ -49,7 +49,7 @@ describe("playback resolver", () => {
     expect(resolved.subtitlesUrl).toBe(subtitlesUrl);
   });
 
-  it.each(["sub_url", "sub_file"])("extracts subtitle URLs from %s player parameters", async (parameter) => {
+  it.each([["sub_url", ""], ["sub_file", ""], ["sub1", ""], ["subtitles", "CZSK;cs;"]])("extracts subtitle URLs from %s player parameters", async (parameter, before) => {
     const subtitlesUrl = "https://captions.example/now-you-see-me-2-english.vtt";
     global.fetch = vi.fn(async (input: RequestInfo | URL) => {
       if (String(input).includes("cdn.example/master.m3u8")) {
@@ -71,7 +71,7 @@ describe("playback resolver", () => {
         provider: "provider",
         label: "Provider",
         sourcePageUrl: "https://provider.example/watch",
-        embedUrl: `https://provider.example/embed?${parameter}=${encodeURIComponent(subtitlesUrl)}`,
+        embedUrl: `https://provider.example/embed?${parameter}=${before}${encodeURIComponent(subtitlesUrl)}`,
         streamUrl: "https://cdn.example/master.m3u8",
       }],
     });

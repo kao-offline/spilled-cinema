@@ -168,6 +168,10 @@ function extractSubtitleUrlFromPlayerUrl(value: string | undefined) {
       parsed.searchParams.get("sub_file"),
       parsed.searchParams.get("c1_file"),
       parsed.searchParams.get("c2_file"),
+      // Mixdrop.
+      parsed.searchParams.get("sub1"),
+      // Voe: "CZSK;cs;https://…".
+      parsed.searchParams.get("subtitles")?.match(/https?:\/\/.+$/i)?.[0],
     ];
     for (const candidate of candidates) {
       if (!candidate?.trim()) continue;
