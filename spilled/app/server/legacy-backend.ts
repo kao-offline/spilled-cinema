@@ -724,6 +724,9 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 						continue;
 					}
 					const subtitlesUrl = text(playback.subtitlesUrl) || selected.subtitlesUrl;
+					// Another source may have answered. Its subtitles are in its own language.
+					const answered = episode.players.find((player) => player.alias === text(playback.playerAlias));
+					const subtitled = answered && answered.subtitlesUrl === subtitlesUrl ? answered : selected;
 					return Response.json({
 						id: selected.alias,
 						stream,
@@ -732,7 +735,7 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 						hostLabel: hostLabelOf(selected),
 						language: language(selected.language),
 						languages,
-						subtitles: subtitlesOf({ ...selected, subtitlesUrl })
+						subtitles: subtitlesOf({ ...subtitled, subtitlesUrl })
 					});
 				}
 				return failure;

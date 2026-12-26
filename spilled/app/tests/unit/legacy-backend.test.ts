@@ -463,6 +463,26 @@ describe('subtitles the resolver finds', () => {
 		expect(await play(undefined, 'https://captions.example/found.vtt')).toEqual([proxied('https://captions.example/found.vtt')]);
 		expect(await play('https://captions.example/listed.vtt', 'https://captions.example/found.vtt')).toEqual([proxied('https://captions.example/found.vtt')]);
 	});
+	it('are named after the source they came from when another one answered', async () => {
+		const found = 'https://captions.example/en.vtt';
+		const backend = legacyBackend('http://legacy.local', (async (input: RequestInfo | URL) => {
+			const { pathname } = new URL(String(input));
+			if (pathname === '/api/provider-modules') return Response.json({ modules: [] });
+			if (pathname === '/api/provider-import') return Response.json({ show: {
+				slug: 'konklave-2024', title: 'Konkláve', mediaType: 'movie',
+				episodes: [{
+					id: 'm', seasonNumber: 1, episodeNumber: 1, episodeCode: 'movie', episodeTitle: null, selectedPlayerAlias: 'voe',
+					players: [
+						{ alias: 'voe', provider: 'voe', label: 'voe', language: 'CZ titulky', embedUrl: 'https://voe.sx/e/1' },
+						{ alias: 'tape', provider: 'streamtape', label: 'streamtape', language: 'EN titulky', embedUrl: 'https://streamtape.com/e/1', subtitlesUrl: found }
+					]
+				}]
+			} });
+			return Response.json({ playerAlias: 'tape', playbackUrl: '/media/tape', streamType: 'mp4', subtitlesUrl: found });
+		}) as typeof fetch);
+		const response = (await backend.handle(new Request('http://web.local/api/titles/bombuj/movie/konklave-2024/movie/play?source=voe'), ''))!;
+		expect((await response.json()).subtitles).toMatchObject([{ label: 'English' }]);
+	});
 	it('fall back to the listed ones, or to none', async () => {
 		expect(await play('https://captions.example/listed.vtt')).toEqual([proxied('https://captions.example/listed.vtt')]);
 		expect(await play()).toEqual([]);
