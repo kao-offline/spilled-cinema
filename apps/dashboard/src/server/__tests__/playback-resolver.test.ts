@@ -16,6 +16,7 @@ describe("playback resolver", () => {
   });
 
   it("resolves direct HLS players into proxied playback URLs", async () => {
+    const subtitlesUrl = "https://captions.example/now-you-see-me-2-english.vtt";
     global.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("cdn.example/master.m3u8")) {
@@ -35,7 +36,7 @@ describe("playback resolver", () => {
         provider: "provider",
         label: "Provider",
         sourcePageUrl: "https://provider.example/watch",
-        embedUrl: "https://provider.example/embed",
+        embedUrl: `https://provider.example/embed?sub=${encodeURIComponent(subtitlesUrl)}`,
         streamUrl: "https://cdn.example/master.m3u8",
       }],
     });
@@ -45,6 +46,37 @@ describe("playback resolver", () => {
     expect(resolved.playbackUrl).toContain("/api/download-full/browser-file?");
     expect(resolved.playbackUrl).toContain("playback=1");
     expect(resolved.streamType).toBe("hls");
+    expect(resolved.subtitlesUrl).toBe(subtitlesUrl);
+  });
+
+  it.each(["sub_url", "sub_file"])("extracts subtitle URLs from %s player parameters", async (parameter) => {
+    const subtitlesUrl = "https://captions.example/now-you-see-me-2-english.vtt";
+    global.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("cdn.example/master.m3u8")) {
+        return new Response("#EXTM3U\n#EXT-X-VERSION:3", {
+          status: 200,
+          headers: { "content-type": "application/vnd.apple.mpegurl" },
+        });
+      }
+      throw new Error(`Unexpected request to ${String(input)}`);
+    });
+
+    const resolved = await resolvePlaybackStream({
+      episodeId: "movie-1",
+      showTitle: "Now You See Me 2",
+      episodeTitle: "Now You See Me 2",
+      activePlayerAlias: "direct",
+      players: [{
+        alias: "direct",
+        provider: "provider",
+        label: "Provider",
+        sourcePageUrl: "https://provider.example/watch",
+        embedUrl: `https://provider.example/embed?${parameter}=${encodeURIComponent(subtitlesUrl)}`,
+        streamUrl: "https://cdn.example/master.m3u8",
+      }],
+    });
+
+    expect(resolved.subtitlesUrl).toBe(subtitlesUrl);
   });
 
   it("tries the next player when the selected provider cannot resolve", async () => {

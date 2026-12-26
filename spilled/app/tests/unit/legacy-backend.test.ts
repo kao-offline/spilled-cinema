@@ -439,3 +439,32 @@ describe('sources that only have a player of their own', () => {
 		expect((await get('', [player('vidlink', 'https://vidlink.pro/movie/324552', 'EN dab/tit')])).playable).toBe(false);
 	});
 });
+
+describe('subtitles the resolver finds', () => {
+	const play = async (listed?: string, found?: string) => {
+		const backend = legacyBackend('http://legacy.local', (async (input: RequestInfo | URL) => {
+			const { pathname } = new URL(String(input));
+			if (pathname === '/api/provider-modules') return Response.json({ modules: [] });
+			if (pathname === '/api/provider-import') return Response.json({ show: {
+				slug: 'podfukari-2', title: 'Podfukáři 2', mediaType: 'movie',
+				episodes: [{
+					id: 'm', seasonNumber: 1, episodeNumber: 1, episodeCode: 'movie', episodeTitle: null, selectedPlayerAlias: 'voe',
+					players: [{ alias: 'voe', provider: 'voe', label: 'voe', language: 'CZ titulky', embedUrl: 'https://voe.sx/e/1', subtitlesUrl: listed }]
+				}]
+			} });
+			return Response.json({ playbackUrl: '/media/voe', streamType: 'hls', subtitlesUrl: found });
+		}) as typeof fetch);
+		const response = (await backend.handle(new Request('http://web.local/api/titles/bombuj/movie/podfukari-2/movie/play'), ''))!;
+		return (await response.json()).subtitles.map((s: { url: string }) => s.url);
+	};
+	const proxied = (url: string) => `/api/subtitle-proxy?url=${encodeURIComponent(url)}`;
+
+	it('reach the player, before the ones the source listed', async () => {
+		expect(await play(undefined, 'https://captions.example/found.vtt')).toEqual([proxied('https://captions.example/found.vtt')]);
+		expect(await play('https://captions.example/listed.vtt', 'https://captions.example/found.vtt')).toEqual([proxied('https://captions.example/found.vtt')]);
+	});
+	it('fall back to the listed ones, or to none', async () => {
+		expect(await play('https://captions.example/listed.vtt')).toEqual([proxied('https://captions.example/listed.vtt')]);
+		expect(await play()).toEqual([]);
+	});
+});

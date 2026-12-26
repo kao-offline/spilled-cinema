@@ -23,6 +23,9 @@ Node server. It starts the Node API on `127.0.0.1:8787`, the web app on
 Provider discovery and feeds, playable-only search, title import, episode
 languages, playback resolution, media downloads, and subtitles use the existing
 server.
+Bombuj host choices go through the server-side stream resolver, which extracts
+direct media and subtitle URLs when available for the rebuilt player; Bombuj's
+player UI is not embedded.
 
 This bridge does not implement every legacy dashboard feature. Accounts and
 profiles, library management, remote control, artwork enrichment, and discovery

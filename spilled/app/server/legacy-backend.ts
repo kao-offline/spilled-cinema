@@ -723,6 +723,7 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 						failure = responseError(422, `The selected source returned an unsupported stream type (${streamType}).`);
 						continue;
 					}
+					const subtitlesUrl = text(playback.subtitlesUrl) || selected.subtitlesUrl;
 					return Response.json({
 						id: selected.alias,
 						stream,
@@ -731,7 +732,7 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 						hostLabel: hostLabelOf(selected),
 						language: language(selected.language),
 						languages,
-						subtitles: subtitlesOf(selected)
+						subtitles: subtitlesOf({ ...selected, subtitlesUrl })
 					});
 				}
 				return failure;

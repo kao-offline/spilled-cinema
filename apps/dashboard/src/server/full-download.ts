@@ -164,6 +164,8 @@ function extractSubtitleUrlFromPlayerUrl(value: string | undefined) {
     const candidates = [
       parsed.searchParams.get("sub"),
       parsed.searchParams.get("sub2"),
+      parsed.searchParams.get("sub_url"),
+      parsed.searchParams.get("sub_file"),
       parsed.searchParams.get("c1_file"),
       parsed.searchParams.get("c2_file"),
     ];
