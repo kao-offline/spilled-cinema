@@ -79,6 +79,36 @@ describe("playback resolver", () => {
     expect(resolved.subtitlesUrl).toBe(subtitlesUrl);
   });
 
+  it("survives every fallback failing after the selected player answered", async () => {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    global.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("cdn.example/master.m3u8")) {
+        return new Response("#EXTM3U\n#EXT-X-VERSION:3", { status: 200, headers: { "content-type": "application/vnd.apple.mpegurl" } });
+      }
+      if (url.includes("good.example")) {
+        return new Response('<script>player.setup({ file: "https://cdn.example/master.m3u8" })</script>', { status: 200, headers: { "content-type": "text/html" } });
+      }
+      return new Response("Gone", { status: 404 });
+    });
+    const player = (alias: string) => ({ alias, provider: alias, label: alias, sourcePageUrl: `https://${alias}.example/watch`, embedUrl: `https://${alias}.example/embed` });
+    try {
+      const resolved = await resolvePlaybackStream({
+        episodeId: "movie-1",
+        showTitle: "Film",
+        episodeTitle: "Film",
+        activePlayerAlias: "good",
+        players: [player("good"), player("gone")],
+      });
+      expect(resolved.playerAlias).toBe("good");
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
+  });
+
   it("tries the next player when the selected provider cannot resolve", async () => {
     global.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);

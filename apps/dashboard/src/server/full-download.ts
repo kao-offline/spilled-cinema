@@ -3489,6 +3489,8 @@ async function resolvePlaybackStreamUncoalesced(input: PlaybackResolveInput): Pr
       if (result) return result;
       throw new Error("fallback failed");
     })));
+    // Nobody waits for this when the preferred player answers. Unhandled, it stops the server.
+    firstFallback.catch(() => undefined);
 
     let preferredTimer: ReturnType<typeof setTimeout> | undefined;
     const preferredWindow = await Promise.race([
