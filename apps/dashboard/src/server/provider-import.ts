@@ -1,4 +1,4 @@
-import type { ImportedShow } from "../lib/types";
+import type { ImportedShow, ImportScope } from "../lib/types";
 import { getProviderModuleAdapter } from "./provider-modules";
 import { getRemoteProviderModuleAdapter } from "./remote-provider-modules";
 import type { SvetSerialuCredentials } from "./svetserialu";
@@ -9,6 +9,7 @@ export async function importProviderModuleItem(input: {
   mediaType?: "movie" | "serial";
   repositoryUrls?: string[];
   svetserialuCredentials?: SvetSerialuCredentials | null;
+  scope?: ImportScope;
 }): Promise<ImportedShow> {
   const attachMediaType = (show: ImportedShow): ImportedShow => ({
     ...show,
@@ -22,6 +23,7 @@ export async function importProviderModuleItem(input: {
   if (adapter?.import) {
     return attachMediaType(await adapter.import(input.slug, input.mediaType, {
       svetserialuCredentials: input.svetserialuCredentials,
+      scope: input.scope,
     }) as ImportedShow);
   }
 

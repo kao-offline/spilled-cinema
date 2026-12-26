@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
-import type { ImportedShow, LibraryEpisode, PlayerAlias } from "../lib/types";
+import type { ImportedShow, ImportScope, LibraryEpisode, PlayerAlias } from "../lib/types";
 import { enrichArtwork } from "./artwork";
+import { inImportScope, NO_ARTWORK, seasonsInScope } from "./import-scope";
 import { searchExternalTitles, type ExternalTitleCandidate } from "./external-title-search";
 import {
   compareSearchScores,
@@ -797,7 +798,11 @@ function parseYearHint(value: string | null | undefined) {
   return match?.[0] ?? undefined;
 }
 
-export async function fetchSvetSerialuShow(slug: string, credentials?: SvetSerialuCredentials | null): Promise<ImportedShow> {
+export async function fetchSvetSerialuShow(
+  slug: string,
+  credentials?: SvetSerialuCredentials | null,
+  scope?: ImportScope,
+): Promise<ImportedShow> {
   console.log(`[svetserialu] import start slug=${slug}`);
   const importController = RESOLVER_PROFILE === "fast" ? new AbortController() : null;
   const importDeadline = importController
@@ -830,14 +835,14 @@ export async function fetchSvetSerialuShow(slug: string, credentials?: SvetSeria
   // Artwork is independent from provider episode scraping. Settling the
   // promise immediately keeps a later import failure from creating an
   // unhandled rejection while still overlapping the expensive network work.
-  const artworkPromise = enrichArtwork({
+  const artworkPromise = (scope ? Promise.resolve(NO_ARTWORK) : enrichArtwork({
     mediaType: "tv",
     title,
     altTitle: altTitle || null,
     yearHint: parseYearHint(years),
     description: description || null,
     currentPosterUrl: posterPath ? absoluteUrl(posterPath, BASE_URL) : null,
-  }).then(
+  })).then(
     (value) => ({ ok: true as const, value }),
     (error: unknown) => ({ ok: false as const, error }),
   );
@@ -860,7 +865,7 @@ export async function fetchSvetSerialuShow(slug: string, credentials?: SvetSeria
     console.log(`[svetserialu] first season list length=${firstSeasonListHtml.length} tvShowId=${tvShowId}`);
 
     availableSeasons = getSeasonNumbers(firstSeasonListHtml);
-    seasonLists = await mapWithConcurrency(availableSeasons, 4, async (seasonNumber) => {
+    seasonLists = await mapWithConcurrency(seasonsInScope(availableSeasons, scope), 4, async (seasonNumber) => {
       const html =
         seasonNumber === firstSeason
           ? firstSeasonListHtml
@@ -901,7 +906,7 @@ export async function fetchSvetSerialuShow(slug: string, credentials?: SvetSeria
   ) => {
     const players = episodePlayers.length > 0
       ? episodePlayers
-      : [buildSvetSerialuFallbackPlayer(episode.episodeUrl)];
+      : inImportScope(episode, scope) ? [buildSvetSerialuFallbackPlayer(episode.episodeUrl)] : [];
     return {
       id: createEpisodeId(slug, episode),
       showSlug: slug,
@@ -913,7 +918,7 @@ export async function fetchSvetSerialuShow(slug: string, credentials?: SvetSeria
       episodeTitle: buildEpisodeTitle(title, episode),
       episodeUrl: episode.episodeUrl,
       players,
-      selectedPlayerAlias: players[0].alias,
+      selectedPlayerAlias: players[0]?.alias ?? "",
       importedAt,
     } satisfies LibraryEpisode;
   };
@@ -922,6 +927,7 @@ export async function fetchSvetSerialuShow(slug: string, credentials?: SvetSeria
     const episodeHtmlCache = new Map<string, string>([[firstEpisodeUrl, firstEpisodeHtml]]);
     return mapWithConcurrency(parsedEpisodes, 3, async (episode) => {
       let episodePlayers: LibraryEpisode["players"] = [];
+      if (!inImportScope(episode, scope)) return createResolvedEpisode(episode, episodePlayers);
       try {
         const episodeHtml = episodeHtmlCache.get(episode.episodeUrl) ??
           await fetchText(episode.episodeUrl, showUrl, credentials, importSignal);
@@ -943,6 +949,7 @@ export async function fetchSvetSerialuShow(slug: string, credentials?: SvetSeria
     // Stage one fills the episode/source inventory. Keeping this separate from
     // source resolution removes the old nested 3 x 4 head-of-line bottleneck.
     const inventories = await mapWithConcurrency(parsedEpisodes, FAST_EPISODE_CONCURRENCY, async (episode) => {
+      if (!inImportScope(episode, scope)) return { episode, sourcePlayers: [] };
       try {
         const episodeHtml = episode.episodeUrl === firstEpisodeUrl
           ? firstEpisodeHtml
@@ -1022,6 +1029,7 @@ export async function fetchSvetSerialuShow(slug: string, credentials?: SvetSeria
     clearLogoUrl: artwork.clearLogoUrl ?? null,
     availableSeasons: [...availableSeasons].sort((a, b) => a - b),
     importedAt,
+    ...(scope ? { playersPending: true } : {}),
     episodes: resolvedEpisodes,
   };
 }

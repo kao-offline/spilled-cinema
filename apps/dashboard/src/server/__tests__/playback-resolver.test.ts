@@ -16,6 +16,7 @@ describe("playback resolver", () => {
   });
 
   it("resolves direct HLS players into proxied playback URLs", async () => {
+    const subtitlesUrl = "https://captions.example/now-you-see-me-2-english.vtt";
     global.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("cdn.example/master.m3u8")) {
@@ -35,7 +36,7 @@ describe("playback resolver", () => {
         provider: "provider",
         label: "Provider",
         sourcePageUrl: "https://provider.example/watch",
-        embedUrl: "https://provider.example/embed",
+        embedUrl: `https://provider.example/embed?sub=${encodeURIComponent(subtitlesUrl)}`,
         streamUrl: "https://cdn.example/master.m3u8",
       }],
     });
@@ -45,6 +46,67 @@ describe("playback resolver", () => {
     expect(resolved.playbackUrl).toContain("/api/download-full/browser-file?");
     expect(resolved.playbackUrl).toContain("playback=1");
     expect(resolved.streamType).toBe("hls");
+    expect(resolved.subtitlesUrl).toBe(subtitlesUrl);
+  });
+
+  it.each([["sub_url", ""], ["sub_file", ""], ["sub1", ""], ["subtitles", "CZSK;cs;"]])("extracts subtitle URLs from %s player parameters", async (parameter, before) => {
+    const subtitlesUrl = "https://captions.example/now-you-see-me-2-english.vtt";
+    global.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("cdn.example/master.m3u8")) {
+        return new Response("#EXTM3U\n#EXT-X-VERSION:3", {
+          status: 200,
+          headers: { "content-type": "application/vnd.apple.mpegurl" },
+        });
+      }
+      throw new Error(`Unexpected request to ${String(input)}`);
+    });
+
+    const resolved = await resolvePlaybackStream({
+      episodeId: "movie-1",
+      showTitle: "Now You See Me 2",
+      episodeTitle: "Now You See Me 2",
+      activePlayerAlias: "direct",
+      players: [{
+        alias: "direct",
+        provider: "provider",
+        label: "Provider",
+        sourcePageUrl: "https://provider.example/watch",
+        embedUrl: `https://provider.example/embed?${parameter}=${before}${encodeURIComponent(subtitlesUrl)}`,
+        streamUrl: "https://cdn.example/master.m3u8",
+      }],
+    });
+
+    expect(resolved.subtitlesUrl).toBe(subtitlesUrl);
+  });
+
+  it("survives every fallback failing after the selected player answered", async () => {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    global.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("cdn.example/master.m3u8")) {
+        return new Response("#EXTM3U\n#EXT-X-VERSION:3", { status: 200, headers: { "content-type": "application/vnd.apple.mpegurl" } });
+      }
+      if (url.includes("good.example")) {
+        return new Response('<script>player.setup({ file: "https://cdn.example/master.m3u8" })</script>', { status: 200, headers: { "content-type": "text/html" } });
+      }
+      return new Response("Gone", { status: 404 });
+    });
+    const player = (alias: string) => ({ alias, provider: alias, label: alias, sourcePageUrl: `https://${alias}.example/watch`, embedUrl: `https://${alias}.example/embed` });
+    try {
+      const resolved = await resolvePlaybackStream({
+        episodeId: "movie-1",
+        showTitle: "Film",
+        episodeTitle: "Film",
+        activePlayerAlias: "good",
+        players: [player("good"), player("gone")],
+      });
+      expect(resolved.playerAlias).toBe("good");
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
   });
 
   it("tries the next player when the selected provider cannot resolve", async () => {

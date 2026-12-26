@@ -1,0 +1,16 @@
+{
+  "name": "spilled",
+  "private": true,
+  "type": "module",
+  "description": "Spilled Cinema: web app, media server and accounts server. Each folder installs, builds and tests on its own.",
+  "engines": { "node": ">=22.21" },
+  "scripts": {
+    "install:app": "npm --prefix app ci",
+    "dev": "npm --prefix app run dev",
+    "check": "npm --prefix app run check",
+    "build": "npm --prefix app run build",
+    "start": "npm --prefix app run start",
+    "test": "npm --prefix app test",
+    "speed": "npm --prefix app run speed"
+  }
+}

@@ -1,0 +1,13 @@
+{
+	"extends": "$app/tsconfig",
+	"compilerOptions": {
+		"strict": true,
+		"noUncheckedIndexedAccess": true,
+		"erasableSyntaxOnly": true,
+		"allowImportingTsExtensions": true,
+		"noEmit": true,
+		"types": ["$app/types", "node"]
+	},
+	"include": ["src", "tests", "server", "fixtures", "scripts", "lab", "*.ts"],
+	"exclude": ["src/service-worker", "node_modules", "build"]
+}

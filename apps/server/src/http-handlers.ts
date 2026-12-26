@@ -843,12 +843,18 @@ export function createHttpHandlers() {
         artworkApiKeys?: ArtworkApiKeysInput;
         resolverDiagnostics?: boolean;
         resolverBenchmark?: boolean;
+        scope?: { players?: unknown; seasonNumber?: unknown; episodeCode?: unknown } | null;
       }>(req);
       const moduleId = body.moduleId?.trim();
       const slug = body.slug?.trim();
       if (!moduleId || !slug) {
         return sendJson(res, 400, { error: "moduleId and slug are required." });
       }
+      const scope = body.scope && typeof body.scope === "object" ? {
+        ...(body.scope.players === false ? { players: false } : {}),
+        ...(typeof body.scope.seasonNumber === "number" ? { seasonNumber: body.scope.seasonNumber } : {}),
+        ...(typeof body.scope.episodeCode === "string" ? { episodeCode: body.scope.episodeCode } : {}),
+      } : undefined;
       const startedAt = performance.now();
       const apiKeys = await resolveArtworkApiKeys(body.artworkApiKeys);
       const show = await importProviderItem({
@@ -857,7 +863,10 @@ export function createHttpHandlers() {
         mediaType: body.mediaType,
         repositoryUrls: Array.isArray(body.repositoryUrls) ? body.repositoryUrls : [],
         svetserialuCredentials: body.svetserialuCredentials,
+        scope,
       });
+      // A part of a title is an answer, not something to keep.
+      if (scope) return sendJson(res, 200, { show });
       sendJson(res, 200, {
         show: body.resolverBenchmark
           ? await refreshArtworkForImportedShow({ show, sources: body.artworkSources, apiKeys }).catch(() => show)

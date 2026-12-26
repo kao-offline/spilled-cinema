@@ -11,7 +11,8 @@
   "workspaces": [
     "apps/*",
     "apps/*/*",
-    "packages/*"
+    "packages/*",
+    "spilled/*"
   ],
   "overrides": {
     "@hono/node-server": "^2.0.5",
@@ -25,6 +26,11 @@
     "tsx": "^4.20.3"
   },
   "scripts": {
+    "install:web": "npm --prefix spilled run install:app",
+    "dev": "npm --prefix spilled run dev",
+    "check": "npm --prefix spilled run check",
+    "test": "npm --prefix spilled run test",
+    "build": "npm --prefix spilled run build",
     "dev:dashboard": "npm run dev -w apps/dashboard",
     "dev:extension": "npm run build -w @spilledcinema/client-extension",
     "dev:extractor": "npm run dev -w apps/extractor",
@@ -51,6 +57,6 @@
     "verifier:stop": "powershell -ExecutionPolicy Bypass -File scripts/verifier.ps1 stop",
     "connector:sign-wasm": "node scripts/sign-wasm-connector.mjs",
     "vault:update": "node scripts/update-vault-metadata.mjs",
-    "dev": "concurrently \"npm run dev:extractor\" \"npm run dev:dashboard\""
+    "dev:legacy": "concurrently \"npm run dev:extractor\" \"npm run dev:dashboard\""
   }
 }

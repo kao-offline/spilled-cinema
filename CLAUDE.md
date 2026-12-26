@@ -1,41 +1,23 @@
 # CLAUDE.md
 
-**Read `AGENTS.md` first** — it contains the full server network architecture, runtime cascade, CORS rules, gotchas, and file reference.
+**Read `AGENTS.md` first** for the current architecture, app roles, and invariants.
 
-When working on Convex code, also read `convex/_generated/ai/guidelines.md` for Convex-specific rules.
+The main rebuilt UI is `spilled/app`. Root `npm run dev`, `check`, `test`, and
+`build` target it. `apps/dashboard` is the retained legacy dashboard; use
+`npm run dev:dashboard` or `npm run dev:legacy` when a task explicitly targets
+the old UI. Keep its deployment configuration intact unless a deployment
+migration is requested.
 
----
-
-## Build Commands
+When working on Convex code, also read
+`convex/_generated/ai/guidelines.md` for Convex-specific rules.
 
 | What | Command |
 |------|---------|
-| Dashboard build | `npm run build -w @spilledcinema/dashboard` |
-| Dashboard test | `npm test -w @spilledcinema/dashboard` |
-| Dashboard deploy | `npx vercel deploy --prod --yes` (from `apps/dashboard/`) |
+| Main UI development | `npm run dev` |
+| Main UI check / test / build | `npm run check`, `npm test`, `npm run build` |
+| Legacy dashboard development | `npm run dev:dashboard` |
+| Legacy dashboard and extractor | `npm run dev:legacy` |
 | Server build | `npm run build -w @spilledcinema/server` |
 | Server installer | `npm run dist:windows -w @spilledcinema/server-windows` |
-| Gateway deploy | `npx wrangler deploy` (from `apps/gateway/`) |
-| Control plane deploy | `$env:CONVEX_DEPLOYMENT="cheerful-lynx-4"; npx convex deploy` |
-
-## Project Layout
-
-```
-apps/
-  dashboard/          # Vite + React 19 web UI, deploys to Vercel
-  server/             # Node.js server runtime (port 8787)
-  server-windows/     # Electron NSIS installer for the server
-  gateway/            # Cloudflare Worker + Durable Object
-  verifier/           # Capability probe service
-  verifier-windows/   # Electron tray app for verifier
-  extractor/          # Next.js provider extraction
-  client/             # Chrome extension + Electron desktop app
-  node/               # Legacy internal runtime (compat)
-convex/               # Control plane (Convex backend)
-packages/
-  node-protocol/      # V2 protocol types
-  security/           # Encryption, signing, keys
-  node-client/        # Client library for server comms
-  storage/            # SQLite storage
-  discovery/          # Node discovery
-```
+| Gateway deployment | Only with explicit approval; see `AGENTS.md` |
+| Control plane deployment | Only with explicit approval; see `AGENTS.md` |

@@ -1,0 +1,42 @@
+{
+  "name": "@spilled/app",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.21"
+  },
+  "imports": {
+    "#lib": "./src/lib/index.ts",
+    "#lib/*": "./src/lib/*"
+  },
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "prepackage:release": "npm run build",
+    "package:release": "node scripts/package-release.ts",
+    "start": "node server/index.ts",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "test": "vitest run",
+    "test:browser": "playwright test",
+    "speed": "node scripts/speed/index.ts",
+    "fixtures:media": "node scripts/make-media.ts",
+    "lab:media": "node scripts/lab-media.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@sveltejs/adapter-node": "^6.0.8",
+    "@sveltejs/kit": "^3.6.0",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@types/node": "^22.20.8",
+    "jsdom": "^29.1.1",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "hls.js": "^1.7.5"
+  }
+}

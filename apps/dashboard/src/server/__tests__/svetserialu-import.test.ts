@@ -83,6 +83,19 @@ describe("SvetSerialu import", () => {
     expect(episode.selectedPlayerAlias).toBe(episode.players[0].alias);
   });
 
+  it("lists the episodes without opening them, or opens only the wanted one", async () => {
+    const { fetchSvetSerialuShow } = await import("../svetserialu");
+    const asked = () => vi.mocked(global.fetch).mock.calls.map(([input]) => String(input));
+
+    const listed = await fetchSvetSerialuShow("test-show", null, { players: false });
+    expect(listed.playersPending).toBe(true);
+    expect(listed.episodes[0]).toMatchObject({ episodeCode: "s1e1", players: [] });
+    expect(asked().some((url) => url.includes("/sources/"))).toBe(false);
+
+    const one = await fetchSvetSerialuShow("test-show", null, { seasonNumber: 1, episodeCode: "s1e1" });
+    expect(one.episodes[0].players[0]).toMatchObject({ provider: "filemoon" });
+  });
+
   it("keeps 350 episodes ordered while resolving sources through the bounded fast queue", async () => {
     const episodeCount = 350;
     let activeSources = 0;

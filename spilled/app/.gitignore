@@ -1,0 +1,14 @@
+node_modules/
+.svelte-kit/
+build/
+release/
+test-results/
+playwright-report/
+speed-report.json
+*.local
+
+# The repo root ignores every downloads/ folder; this one is a screen.
+!src/routes/**/downloads/
+
+# Downloaded by scripts/lab-media.ts.
+lab/media/

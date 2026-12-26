@@ -164,8 +164,14 @@ function extractSubtitleUrlFromPlayerUrl(value: string | undefined) {
     const candidates = [
       parsed.searchParams.get("sub"),
       parsed.searchParams.get("sub2"),
+      parsed.searchParams.get("sub_url"),
+      parsed.searchParams.get("sub_file"),
       parsed.searchParams.get("c1_file"),
       parsed.searchParams.get("c2_file"),
+      // Mixdrop.
+      parsed.searchParams.get("sub1"),
+      // Voe: "CZSK;cs;https://…".
+      parsed.searchParams.get("subtitles")?.match(/https?:\/\/.+$/i)?.[0],
     ];
     for (const candidate of candidates) {
       if (!candidate?.trim()) continue;
@@ -3487,6 +3493,8 @@ async function resolvePlaybackStreamUncoalesced(input: PlaybackResolveInput): Pr
       if (result) return result;
       throw new Error("fallback failed");
     })));
+    // Nobody waits for this when the preferred player answers. Unhandled, it stops the server.
+    firstFallback.catch(() => undefined);
 
     let preferredTimer: ReturnType<typeof setTimeout> | undefined;
     const preferredWindow = await Promise.race([

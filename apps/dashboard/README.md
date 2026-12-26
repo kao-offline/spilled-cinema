@@ -1,12 +1,13 @@
 # Dashboard
 
-The dashboard is the main SpilledCinema UI.
+This is the retained legacy React/Vite dashboard. The rebuilt SvelteKit main UI
+lives in `spilled/app`.
 
 ## Notes
 
-- This app is deployed separately when you want the web version.
-- The Electron desktop app can point at this dashboard locally.
-- The Chrome extension can bridge this dashboard to a local runtime.
+- This app remains the current hosted deployment and is deployed separately.
+- The Electron desktop app and Chrome extension still integrate with this dashboard.
+- Keep its deployment and compatibility paths intact until a separate migration is requested.
 
 ## Commands
 

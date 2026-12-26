@@ -235,6 +235,63 @@ export function parseBombujSeriesLatestEpisodes(html: string, audioBucket: Explo
   );
 }
 
+/** The cards of the episode list: series, episode, picture, and a label such as "EN + tit". */
+export function parseBombujEpisodeCards(html: string) {
+  const cards = html.split(/<div\b[^>]*class="hover_serial"[^>]*>/i).slice(1);
+
+  return uniqueBy(
+    cards.flatMap((card) => {
+      const link = card.match(/href="[^"]*\/serial\/([^"/#?]+?)-(\d+)x(\d+)(?:#[^"]*)?"/i);
+      const name = card.match(/href="[^"]*\/serial-[^"]*"[^>]*>([^<]*)<\/a>/i);
+      if (!link) return [];
+      const slug = link[1];
+      const episodeCode = `s${link[2].padStart(2, "0")}e${link[3].padStart(2, "0")}`;
+      const image = card.match(/<img\b[^>]*src="([^"]*\/images\/covers\/[^"]+)"/i);
+      const label = stripTags(card.match(/background:#[0-9a-f]+;?">([\s\S]*?)<\/div>/i)?.[1] ?? "").toLowerCase();
+      const audioBuckets: ExploreAudioBucket[] = [];
+      if (/dab/.test(label)) audioBuckets.push("dubbing");
+      if (/tit/.test(label) && !/bez\s+tit/.test(label)) audioBuckets.push("subtitles");
+      return [{
+        ...createSeriesItem({
+          title: stripTags(name?.[1] ?? "").trim() || slug.replace(/-/g, " "),
+          slug,
+          posterUrl: image ? absoluteBombujUrl(image[1], SERIES_BASE_URL) : null,
+          year: slug.match(/(19|20)\d{2}$/)?.[0] ?? null,
+          sectionKey: "latestEpisodes",
+          audioBuckets,
+          episodeCode,
+        }),
+      }];
+    }),
+    (item) => item.id,
+  );
+}
+
+export type BombujAudio = "all" | "dubbing" | "subtitles";
+
+const withAudio = (items: ExploreItem[], audio: BombujAudio): ExploreItem[] =>
+  audio === "all"
+    ? items
+    : items.map((item) => ({ ...item, audioBuckets: uniqueBy([...item.audioBuckets, audio], (entry) => entry) }));
+
+/** One page of the newest films, counted from 1. */
+export async function getBombujMoviePage(page: number, audio: BombujAudio, forceFresh = false) {
+  const title = { all: 1, dubbing: 2, subtitles: 3 }[audio];
+  const { html, stale } = await cachedFetchText(
+    `${MOVIE_BASE_URL}/zanre/obr/all.php?page=${page}&sort=id&title=${title}&zaner=all`, FEED_TTL_MS, undefined, forceFresh,
+  );
+  return { items: withAudio(parseBombujMovieBrowsePage(html, "newest"), audio), stale };
+}
+
+/** One page of the newest episodes, counted from 1. */
+export async function getBombujEpisodePage(page: number, audio: BombujAudio, forceFresh = false) {
+  const type = { all: 1, subtitles: 2, dubbing: 3 }[audio];
+  const { html, stale } = await cachedFetchText(
+    `${SERIES_BASE_URL}/index.php?page=${page}&type=${type}`, FEED_TTL_MS, undefined, forceFresh,
+  );
+  return { items: withAudio(parseBombujEpisodeCards(html), audio), stale };
+}
+
 export function parseBombujDetailMetadata(html: string) {
   const title =
     stripTags(html.match(/<title>([\s\S]*?)<\/title>/i)?.[1] ?? "") ||
@@ -337,7 +394,7 @@ export async function hydrateBombujItem(item: ExploreItem) {
 
     const { html } = await cachedFetchText(detailUrl, DETAIL_TTL_MS, {
       headers: {
-        Referer: item.mediaType === "movie" ? `${MOVIE_BASE_URL}/uvodna.php` : `${SERIES_BASE_URL}/`,
+        Referer: item.mediaType === "movie" ? `${MOVIE_BASE_URL}/uvod.php` : `${SERIES_BASE_URL}/`,
       },
     });
 
@@ -373,7 +430,7 @@ export async function hydrateBombujItem(item: ExploreItem) {
 export async function getBombujMovieSections(forceFresh = false): Promise<BombujSectionResult> {
   const [{ html: latestHtml, stale: latestStale }, { html: popularHtml, stale: popularStale }, { html: todayHtml, stale: todayStale }, { html: overallHtml, stale: overallStale }, { html: genreHtml, stale: genreStale }] = await Promise.all([
     cachedFetchText(`${MOVIE_BASE_URL}/zanre/obr/all.php?page=1&sort=id&title=1&zaner=all#obrazkove-zoradenie`, FEED_TTL_MS, undefined, forceFresh),
-    cachedFetchText(`${MOVIE_BASE_URL}/uvodna.php`, FEED_TTL_MS, undefined, forceFresh),
+    cachedFetchText(`${MOVIE_BASE_URL}/uvod.php`, FEED_TTL_MS, undefined, forceFresh),
     cachedFetchText(`${MOVIE_BASE_URL}/zanre/obr/all.php?page=1&sort=todayviews&title=1&zaner=all#obrazkove-zoradenie`, FEED_TTL_MS, undefined, forceFresh),
     cachedFetchText(`${MOVIE_BASE_URL}/zanre/obr/all.php?page=1&sort=views&title=1&zaner=all#obrazkove-zoradenie`, FEED_TTL_MS, undefined, forceFresh),
     cachedFetchText(`${MOVIE_BASE_URL}/zanre/obr/`, FEED_TTL_MS, undefined, forceFresh),
