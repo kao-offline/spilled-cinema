@@ -121,6 +121,28 @@ describe('film data', () => {
 		expect(asked).toEqual(['now you see me', 'Podfukáři']);
 	});
 
+	it('tells the sources what a film was made in, whatever the page says', async () => {
+		const asked: (string | null)[] = [];
+		const media: Backend = {
+			async handle(request) {
+				const { pathname, searchParams } = new URL(request.url);
+				if (/\/(play|players)$/.test(pathname)) {
+					asked.push(searchParams.get('original'));
+					return Response.json({ id: 'a', players: [] });
+				}
+				if (pathname === '/api/search') return Response.json([]);
+				return Response.json({ provider: 'one', kind: 'movie', slug: 'p1', title: 'Conclave', seasons: [{ number: 1, episodes: [{ code: 'movie' }] }] });
+			}
+		};
+		const film = { id: 1, title: 'Conclave', original_language: 'en', vote_count: 900 };
+		const tmdb = new Tmdb('key', {
+			fetch: (async (input: RequestInfo | URL) => Response.json(/search/.test(String(input)) ? { results: [film] } : film)) as typeof fetch
+		});
+		await get(withFilmData(media, { tmdb }), '/api/titles/one/movie/p1/movie/players?original=ko');
+		await get(withFilmData(media, { tmdb }), '/api/titles/one/movie/p1/movie/play?lang=en');
+		expect(asked).toEqual(['en', 'en']);
+	});
+
 	it('gives a title its logo, stills and the episodes of every source', async () => {
 		const title = await get(layer(sources()), '/api/titles/one/series/loki');
 		expect(title.meta).toMatchObject({ logo: `${IMG}original/logo.png`, backdrop: `${IMG}original/plain.jpg` });

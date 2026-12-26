@@ -1,5 +1,5 @@
 import type { Backend } from './backend.ts';
-import { spoken } from '../shared/languages.ts';
+import { spoken, withOriginal } from '../shared/languages.ts';
 
 type ObjectValue = Record<string, unknown>;
 type LegacyPlayer = {
@@ -68,7 +68,7 @@ type LegacyModule = {
 		feeds: { feedId: string; title: string; itemGranularity?: string }[];
 	};
 };
-/** How many sources one request for a stream goes through. */
+/** How many times one request for a stream asks for one. Each asks all sources of a language. */
 const TRIES = 4;
 type LegacyAnswer = { response: Response; data: unknown };
 
@@ -315,10 +315,14 @@ function hostLabelOf(player: LegacyPlayer): string {
 }
 
 /** What was chosen for one title also fits another whose source words it differently. */
-function speaks(player: LegacyPlayer, wanted: string): boolean {
+function speaks(label: string, wanted: string): boolean {
 	const audio = spoken(wanted).audio;
-	return audio !== undefined && spoken(player.language ?? '').audio === audio;
+	return audio !== undefined && spoken(label).audio === audio;
 }
+
+type Heard = (player: LegacyPlayer) => ReturnType<typeof language>;
+/** What a source has, given the language the film was made in. */
+const hearing = (original: string | null): Heard => (player) => language(withOriginal(player.language ?? '', original));
 
 const WRITTEN: Record<string, string> = { cs: 'Czech', sk: 'Slovak', en: 'English' };
 /** Named after the language its source promises. One that promises two has the first. */
@@ -332,7 +336,7 @@ function subtitlesOf(player: LegacyPlayer) {
 	}];
 }
 
-function mapPlayers(players: LegacyPlayer[]) {
+function mapPlayers(players: LegacyPlayer[], heard: Heard) {
 	return players.map((player) => {
 		const host = hostOf(player);
 		return {
@@ -341,7 +345,7 @@ function mapPlayers(players: LegacyPlayer[]) {
 			providerLabel: player.provider,
 			host,
 			hostLabel: hostLabelOf(player),
-			language: language(player.language),
+			language: heard(player),
 			subtitles: subtitlesOf(player)
 		};
 	});
@@ -634,13 +638,14 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 				slug,
 				season !== undefined && Number.isFinite(season) ? { seasonNumber: season } : {}
 			);
+			const heard = hearing(url.searchParams.get('original'));
 			const episodes: Record<string, ReturnType<typeof language>[]> = {};
 			for (const episode of show.episodes) {
 				if (season !== undefined && Number.isFinite(season) && episode.seasonNumber !== season) continue;
 				const code = codeOf(episode);
 				episodes[code] = [...new Map(
 					episode.players.map((player) => {
-						const item = language(player.language);
+						const item = heard(player);
 						return [item.id, item] as const;
 					})
 				).values()];
@@ -655,6 +660,7 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 			const slug = plainSlug(provider, decodeURIComponent(titleMatch[3]!));
 			const code = titleMatch[4] ? decodeURIComponent(titleMatch[4]) : undefined;
 			const operation = titleMatch[5];
+			const heard = hearing(url.searchParams.get('original'));
 			if (!code) {
 				const show = await loadShow(request, provider, kindValue, slug, { players: false });
 				const providers = await modules(request);
@@ -664,7 +670,7 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 			const { show, episode } = await loadEpisode(request, provider, kindValue, slug, code);
 			if (!episode) return responseError(404, 'This episode is not available.');
 			if (operation === 'players') {
-				return Response.json({ players: mapPlayers(episode.players) });
+				return Response.json({ players: mapPlayers(episode.players, heard) });
 			}
 			if (operation === 'skips') return Response.json({ segments: [] });
 			if (operation === 'play') {
@@ -677,24 +683,28 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 				let candidates = left;
 				if (requestedSource) candidates = episode.players.filter((player) => player.alias === requestedSource);
 				else if (requestedLanguage) {
-					const exact = left.filter((player) => language(player.language).id === requestedLanguage);
-					candidates = exact.length ? exact : left.filter((player) => speaks(player, requestedLanguage));
+					const exact = left.filter((player) => heard(player).id === requestedLanguage);
+					candidates = [...exact, ...left.filter((player) => !exact.includes(player) && speaks(heard(player).label, requestedLanguage))];
 				}
 				let failure = responseError(422, 'No playable source matches the selected language.');
 				const languages = [...new Map(episode.players.map((player) => {
-					const item = language(player.language);
+					const item = heard(player);
 					return [item.id, item] as const;
 				})).values()];
-				// A source that gives no stream is no reason to stop: the next one may.
-				for (const selected of candidates.slice(0, TRIES)) {
+				// The server answers with any source it is given, so it only gets those in one language.
+				const groups = [...new Set(candidates.map((player) => heard(player).id))].map((id) =>
+					candidates.filter((player) => heard(player).id === id)
+				);
+				for (let tries = 0; groups.length && tries < TRIES; tries++) {
+					const group = groups.shift()!;
 					const resolved = await requestLegacy('/api/player/playback-resolve', 'POST', request, {
 						episodeId: episode.id,
 						showTitle: show.title,
 						episodeTitle: episode.episodeTitle,
 						seasonNumber: episode.seasonNumber,
 						episodeNumber: episode.episodeNumber,
-						activePlayerAlias: selected.alias,
-						players: (requestedSource ? episode.players : left).map((player) => ({
+						activePlayerAlias: group[0]!.alias,
+						players: group.map((player) => ({
 							alias: player.alias,
 							provider: player.provider,
 							label: player.label,
@@ -713,29 +723,26 @@ export function legacyBackend(origin: string, fetcher: typeof globalThis.fetch =
 						continue;
 					}
 					const playback = object(resolved.data);
+					const selected = group.find((player) => player.alias === text(playback.playerAlias)) ?? group[0]!;
 					const stream = text(playback.playbackUrl);
-					if (!stream) {
-						failure = responseError(502, 'The legacy server resolved no playable stream.');
-						continue;
-					}
 					const streamType = text(playback.streamType);
-					if (streamType === 'embed' || streamType === 'dash' || streamType === 'unknown') {
-						failure = responseError(422, `The selected source returned an unsupported stream type (${streamType}).`);
+					if (!stream || streamType === 'embed' || streamType === 'dash' || streamType === 'unknown') {
+						failure = stream
+							? responseError(422, `The selected source returned an unsupported stream type (${streamType}).`)
+							: responseError(502, 'The legacy server resolved no playable stream.');
+						const others = group.filter((player) => player !== selected);
+						if (others.length) groups.unshift(others);
 						continue;
 					}
-					const subtitlesUrl = text(playback.subtitlesUrl) || selected.subtitlesUrl;
-					// Another source may have answered. Its subtitles are in its own language.
-					const answered = episode.players.find((player) => player.alias === text(playback.playerAlias));
-					const subtitled = answered && answered.subtitlesUrl === subtitlesUrl ? answered : selected;
 					return Response.json({
 						id: selected.alias,
 						stream,
 						kind: streamType === 'hls' ? 'hls' : 'file',
 						host: hostOf(selected),
 						hostLabel: hostLabelOf(selected),
-						language: language(selected.language),
+						language: heard(selected),
 						languages,
-						subtitles: subtitlesOf({ ...subtitled, subtitlesUrl })
+						subtitles: subtitlesOf({ ...selected, subtitlesUrl: text(playback.subtitlesUrl) || selected.subtitlesUrl })
 					});
 				}
 				return failure;

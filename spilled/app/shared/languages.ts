@@ -23,6 +23,19 @@ const WORDS: [string, RegExp][] = [
 	['it', /\b(it|italian|italsk\w*)\b/],
 	['pl', /\b(pl|polish|polsk\w*)\b/]
 ];
+export const LANGUAGES: Record<string, string> = {
+	cs: 'Czech',
+	sk: 'Slovak',
+	en: 'English',
+	ja: 'Japanese',
+	ko: 'Korean',
+	de: 'German',
+	fr: 'French',
+	es: 'Spanish',
+	it: 'Italian',
+	pl: 'Polish'
+};
+const SHORT: Record<string, string> = { cs: 'CZ', sk: 'SK', en: 'EN' };
 const DUBBED = /\b(dab\w*|dub\w*)\b/;
 const SUBTITLED = /\b(tit\w*|sub\w*)\b/;
 
@@ -48,4 +61,16 @@ export function spoken(name: string): Spoken {
 		subtitled,
 		subtitles: onlyWritten ? named(first) : subtitled ? named(rest) : []
 	};
+}
+
+/**
+ * "CZ titulky" only says what is written. Such a source has the voices the film was made
+ * with, so with its original language the name can say both.
+ */
+export function withOriginal(name: string, original: string | null | undefined): string {
+	const { audio, subtitled, subtitles } = spoken(name);
+	const voices = original ? LANGUAGES[original] : undefined;
+	if (!voices || audio || !subtitled) return name;
+	const written = subtitles.map((id) => SHORT[id] ?? LANGUAGES[id]).join('/');
+	return `${voices} audio + ${written ? `${written} ` : ''}subtitles`;
 }

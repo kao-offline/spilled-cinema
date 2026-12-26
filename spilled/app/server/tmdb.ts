@@ -19,6 +19,8 @@ export type Film = {
 	/** A wide picture with the title on it. */
 	banner?: string | undefined;
 	year?: string | undefined;
+	/** What people speak in it before anyone dubs it. */
+	language?: string | undefined;
 	rating?: number | undefined;
 	runtime?: number | undefined;
 	genres: string[];
@@ -175,7 +177,7 @@ export class Tmdb {
 	}
 
 	film(kind: Kind, id: number): Promise<Film | null> {
-		return this.#keep(`film:${kind}:${id}`, 3 * DAY, async () => {
+		return this.#keep(`film:2:${kind}:${id}`, 3 * DAY, async () => {
 			const d = await this.#get(`/${pathOf(kind)}/${id}`, {
 				append_to_response: 'credits,external_ids,images',
 				include_image_language: 'en,null'
@@ -192,6 +194,7 @@ export class Tmdb {
 				logo: best(d.images?.logos, true) ?? best(d.images?.logos, false),
 				banner: best(d.images?.backdrops, true),
 				year: yearOf(d),
+				language: text(d.original_language),
 				rating: rating(d.vote_average),
 				runtime: d.runtime ?? list(d.episode_run_time)[0],
 				genres: list(d.genres).flatMap((genre) => text(genre.name) ?? []),

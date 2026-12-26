@@ -452,6 +452,15 @@ export function withFilmData(media: Backend, options: FilmDataOptions = {}): Bac
 		});
 	}
 
+	/** Tells the sources what the film was made in: they only say which subtitles they have. */
+	async function knowingOriginal(request: Request, clientIp: string, ref: Ref): Promise<Request> {
+		const url = new URL(request.url);
+		url.searchParams.delete('original');
+		const film = tmdb && (await within(titleAt(request, clientIp, ref).then((own) => own && filmOf(own)), patience));
+		if (film?.language) url.searchParams.set('original', film.language);
+		return new Request(url, { headers: request.headers, signal: request.signal });
+	}
+
 	async function play(request: Request, clientIp: string, ref: Ref, code: string): Promise<Response | null> {
 		const url = new URL(request.url);
 		const chosen = inside(ref.kind, url.searchParams.get('source') ?? '');
@@ -496,9 +505,10 @@ export function withFilmData(media: Backend, options: FilmDataOptions = {}): Bac
 	async function players(request: Request, clientIp: string, ref: Ref, code: string): Promise<Response | null> {
 		const { places } = placesOf(await everywhere(request, clientIp, ref), code);
 		if (places.length < 2) return media.handle(request, clientIp);
+		const { search } = new URL(request.url);
 		const lists = await Promise.all(
 			places.map(async (place) => {
-				const path = `${pathOf(place.ref)}/${encodeURIComponent(place.code)}/players`;
+				const path = `${pathOf(place.ref)}/${encodeURIComponent(place.code)}/players${search}`;
 				const found = await ask<{ players: Player[] }>(request, clientIp, path);
 				const own = refKey(place.ref) === refKey(ref);
 				return (found?.players ?? []).map((player) => (own ? player : { ...player, id: outside(place.ref, player.id) }));
@@ -633,10 +643,10 @@ export function withFilmData(media: Backend, options: FilmDataOptions = {}): Bac
 		if (reading && title) {
 			const ref: Ref = { provider: decodeURIComponent(title[1]!), kind: title[2] as Kind, slug: decodeURIComponent(title[3]!) };
 			const code = title[5] && decodeURIComponent(title[5]);
-			if (title[4]) return languages(request, clientIp, ref);
+			if (title[4]) return languages(await knowingOriginal(request, clientIp, ref), clientIp, ref);
 			if (!code) return whole(request, clientIp, ref);
-			if (title[6] === 'play') return play(request, clientIp, ref, code);
-			if (title[6] === 'players') return players(request, clientIp, ref, code);
+			if (title[6] === 'play') return play(await knowingOriginal(request, clientIp, ref), clientIp, ref, code);
+			if (title[6] === 'players') return players(await knowingOriginal(request, clientIp, ref), clientIp, ref, code);
 			return skips(request, clientIp, ref, code);
 		}
 		if (!tmdb) return media.handle(request, clientIp);

@@ -1,19 +1,7 @@
-import { spoken } from '../../shared/languages.ts';
+import { LANGUAGES, spoken } from '../../shared/languages.ts';
 import type { Language } from './api/types.ts';
 
-const NAMES: Record<string, string> = {
-	cs: 'Czech',
-	sk: 'Slovak',
-	en: 'English',
-	ja: 'Japanese',
-	ko: 'Korean',
-	de: 'German',
-	fr: 'French',
-	es: 'Spanish',
-	it: 'Italian',
-	pl: 'Polish'
-};
-export const languageName = (id: string) => NAMES[id] ?? id;
+export const languageName = (id: string) => LANGUAGES[id] ?? id;
 
 /**
  * The language of a subtitle file, from letters and small words only it has. Sources often

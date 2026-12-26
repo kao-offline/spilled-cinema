@@ -302,9 +302,11 @@ describe('finding a stream that works', () => {
 		legacyBackend('http://legacy.local', (async (input: RequestInfo | URL, init?: RequestInit) => {
 			const path = new URL(String(input)).pathname;
 			if (path === '/api/provider-import') return Response.json({ show });
-			const { activePlayerAlias } = JSON.parse(String(init?.body));
-			if (dead.includes(activePlayerAlias)) return Response.json({ error: 'Gone.' }, { status: 502 });
-			return Response.json({ playbackUrl: `/media/${activePlayerAlias}`, streamType: 'hls' });
+			// Like the real one: the asked source, or else any other it was given.
+			const { players } = JSON.parse(String(init?.body)) as { players: { alias: string }[] };
+			const alive = players.find(({ alias }) => !dead.includes(alias));
+			if (!alive) return Response.json({ error: 'Gone.' }, { status: 502 });
+			return Response.json({ playerAlias: alive.alias, playbackUrl: `/media/${alive.alias}`, streamType: 'hls' });
 		}) as typeof fetch);
 	const play = async (query: string, dead?: string[]) => {
 		const response = await setup(dead).handle(new Request(`http://web.local/api/titles/svetserialu/series/show/s01e01/play${query}`), '');
@@ -319,6 +321,11 @@ describe('finding a stream that works', () => {
 	it('goes on to the next one when a source gives no stream', async () => {
 		expect(await play('', ['a'])).toMatchObject({ status: 200, id: 'b' });
 		expect(await play('', ['a', 'b', 'c'])).toMatchObject({ status: 502 });
+	});
+	it('says which source really plays, and never swaps the one or the language someone asked for', async () => {
+		expect(await play('?lang=cz-dabing', ['a'])).toMatchObject({ id: 'b', host: 'beta.example' });
+		expect(await play('?lang=en', ['c'])).toMatchObject({ status: 502 });
+		expect(await play('?source=a', ['a'])).toMatchObject({ status: 502 });
 	});
 	it('understands a language in other words than the source uses', async () => {
 		expect(await play('?lang=en')).toMatchObject({ id: 'c' });
@@ -463,28 +470,36 @@ describe('subtitles the resolver finds', () => {
 		expect(await play(undefined, 'https://captions.example/found.vtt')).toEqual([proxied('https://captions.example/found.vtt')]);
 		expect(await play('https://captions.example/listed.vtt', 'https://captions.example/found.vtt')).toEqual([proxied('https://captions.example/found.vtt')]);
 	});
-	it('are named after the source they came from when another one answered', async () => {
-		const found = 'https://captions.example/en.vtt';
-		const backend = legacyBackend('http://legacy.local', (async (input: RequestInfo | URL) => {
-			const { pathname } = new URL(String(input));
-			if (pathname === '/api/provider-modules') return Response.json({ modules: [] });
-			if (pathname === '/api/provider-import') return Response.json({ show: {
-				slug: 'konklave-2024', title: 'Konkláve', mediaType: 'movie',
-				episodes: [{
-					id: 'm', seasonNumber: 1, episodeNumber: 1, episodeCode: 'movie', episodeTitle: null, selectedPlayerAlias: 'voe',
-					players: [
-						{ alias: 'voe', provider: 'voe', label: 'voe', language: 'CZ titulky', embedUrl: 'https://voe.sx/e/1' },
-						{ alias: 'tape', provider: 'streamtape', label: 'streamtape', language: 'EN titulky', embedUrl: 'https://streamtape.com/e/1', subtitlesUrl: found }
-					]
-				}]
-			} });
-			return Response.json({ playerAlias: 'tape', playbackUrl: '/media/tape', streamType: 'mp4', subtitlesUrl: found });
-		}) as typeof fetch);
-		const response = (await backend.handle(new Request('http://web.local/api/titles/bombuj/movie/konklave-2024/movie/play?source=voe'), ''))!;
-		expect((await response.json()).subtitles).toMatchObject([{ label: 'English' }]);
-	});
 	it('fall back to the listed ones, or to none', async () => {
 		expect(await play('https://captions.example/listed.vtt')).toEqual([proxied('https://captions.example/listed.vtt')]);
 		expect(await play()).toEqual([]);
+	});
+});
+
+describe('sources that only say which subtitles they have', () => {
+	const player = (alias: string, language: string) => ({ alias, provider: alias, label: alias, language, embedUrl: `https://${alias}.example/e/1` });
+	const get = async (path: string) => {
+		const backend = legacyBackend('http://legacy.local', (async (input: RequestInfo | URL, init?: RequestInit) => {
+			if (new URL(String(input)).pathname === '/api/provider-import') return Response.json({ show: {
+				slug: 'konklave-2024', title: 'Konkláve', mediaType: 'movie',
+				episodes: [{
+					id: 'm', seasonNumber: 1, episodeNumber: 1, episodeCode: 'movie', episodeTitle: null, selectedPlayerAlias: 'dub',
+					players: [player('dub', 'CZ dabing'), player('czech', 'CZ/SK titulky'), player('english', 'EN titulky')]
+				}]
+			} });
+			const { activePlayerAlias } = JSON.parse(String(init?.body));
+			return Response.json({ playerAlias: activePlayerAlias, playbackUrl: `/media/${activePlayerAlias}`, streamType: 'mp4' });
+		}) as typeof fetch);
+		return (await backend.handle(new Request(`http://web.local/api/titles/bombuj/movie/konklave-2024/movie/${path}`), ''))!.json();
+	};
+
+	it('have the voices the film was made with', async () => {
+		const { players } = await get('players?original=en');
+		expect(players.map((p: { language: { label: string } }) => p.language.label)).toEqual([
+			'CZ dabing', 'English audio + CZ/SK subtitles', 'English audio + EN subtitles'
+		]);
+		expect(await get('play?lang=en&original=en')).toMatchObject({ id: 'czech' });
+		expect(await get('play?lang=en')).toMatchObject({ error: expect.any(String) });
+		expect(await get('play?lang=en&original=ko')).toMatchObject({ error: expect.any(String) });
 	});
 });
